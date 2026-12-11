@@ -68,7 +68,31 @@ const NotificationsManager = (() => {
   function init(initialNotifications) {
     loadSettings();
     const stored = loadHistory();
-    _notifications = stored.length > 0 ? stored : (initialNotifications || []);
+    const fresh = Array.isArray(initialNotifications) ? initialNotifications : [];
+
+    if (fresh.length === 0) {
+      _notifications = stored;
+    } else {
+      const storedById = new Map(stored.map(n => [String(n.id), n]));
+      const storedByTitle = new Map(stored.map(n => [String(n.title), n]));
+      const freshKeys = new Set();
+
+      const mergedFresh = fresh.map(n => {
+        const keyId = String(n.id);
+        const keyTitle = String(n.title);
+        freshKeys.add(keyId);
+        freshKeys.add(keyTitle);
+        const prev = storedById.get(keyId) || storedByTitle.get(keyTitle);
+        return prev ? { ...n, read: !!prev.read } : n;
+      });
+
+      const localOnly = stored.filter(n => !freshKeys.has(String(n.id)) && !freshKeys.has(String(n.title)));
+      _notifications = [...localOnly, ...mergedFresh]
+        .sort((a, b) => (new Date(b.time || 0).getTime() || 0) - (new Date(a.time || 0).getTime() || 0))
+        .slice(0, 50);
+    }
+
+    saveHistory(_notifications);
     emit();
   }
 
@@ -93,7 +117,7 @@ const NotificationsManager = (() => {
       try {
         new Notification(`WeatherIQ — ${notif.title}`, {
           body: notif.message,
-          icon: '/favicon.ico',
+          icon: 'images/icons/icon-192.png',
           tag:  `wiq-${notif.category}`,
         });
       } catch {}
@@ -122,7 +146,11 @@ const NotificationsManager = (() => {
   function getSettings() { return { ..._settings }; }
 
   function updateSettings(newSettings) {
-    Object.assign(_settings, newSettings);
+    if (!newSettings || typeof newSettings !== 'object') return;
+    const mergedThresholds = newSettings.thresholds
+      ? { ..._settings.thresholds, ...newSettings.thresholds }
+      : _settings.thresholds;
+    Object.assign(_settings, newSettings, { thresholds: mergedThresholds });
     saveSettings();
   }
 

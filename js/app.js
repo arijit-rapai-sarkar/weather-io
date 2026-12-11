@@ -6,10 +6,22 @@
 //          Weather Score, Device Health, Anomalies, PWA
 // ============================================================
 
-// ── Application state ──────────────────────────────────────
+// ── Application state & persisted preferences ──────────────
+function loadUIPrefs() {
+  try { return JSON.parse(localStorage.getItem('wiq-prefs') || '{}'); } catch { return {}; }
+}
+function saveUIPrefs(patch) {
+  const next = { ...loadUIPrefs(), ...patch };
+  try { localStorage.setItem('wiq-prefs', JSON.stringify(next)); } catch {}
+}
+const _savedPrefs = loadUIPrefs();
+
 const state = {
   currentPage: 'dashboard',
   theme: localStorage.getItem('wiq-theme') || 'light',
+  autoLocation: !!_savedPrefs.autoLocation,
+  autoRefresh: _savedPrefs.autoRefresh !== false,
+  userLocation: _savedPrefs.userLocation || null,
   iotData: null,
   aiPrediction: null,
   externalWeather: null,
@@ -23,9 +35,6 @@ const state = {
   activityScores: null,
   deviceHealth: null,
   anomalies: null,
-  modelPerformance: null,
-  aiVsActual: null,
-  aiExplanation: null,
   historicalData: null,
   systemAnalytics: null,
   analyticsRange: '24h',
@@ -35,9 +44,7 @@ const state = {
   assistantPanelOpen: false,
   demoMode: false,
   demoScenario: null,
-  aiLabTab: 'performance',
   settingsTab: 'general',
-  mapLayer: 'station',
   notifFilter: 'all',
   lastUpdatedAt: null,
   assistantHistory: [],
@@ -236,6 +243,53 @@ function toggleTheme() {
   applyTheme(current === 'dark' ? 'light' : 'dark');
 }
 
+function getActiveCoordinates() {
+  if (state.autoLocation && state.userLocation && state.userLocation.lat != null && state.userLocation.lng != null) {
+    return state.userLocation;
+  }
+  const loc = state.iotData?.location;
+  if (loc && loc.lat != null && loc.lng != null) {
+    return {
+      lat: Number(loc.lat),
+      lng: Number(loc.lng),
+      city: loc.city || 'Barrackpore',
+      state: loc.state || 'West Bengal',
+      country: loc.country || 'India',
+    };
+  }
+  return { lat: 22.7383, lng: 88.4797, city: 'Barrackpore', state: 'West Bengal', country: 'India' };
+}
+
+function requestBrowserLocation() {
+  return new Promise(resolve => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      resolve(null);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const loc = {
+          lat: +pos.coords.latitude.toFixed(4),
+          lng: +pos.coords.longitude.toFixed(4),
+          city: 'Current Location',
+          state: `${pos.coords.latitude.toFixed(2)}°N, ${pos.coords.longitude.toFixed(2)}°E`,
+          country: 'Browser GPS',
+        };
+        state.userLocation = loc;
+        saveUIPrefs({ userLocation: loc });
+        if (state.iotData) {
+          renderLocation(getActiveCoordinates());
+          updateSunMoonWidget(state.iotData);
+          if (state.currentPage === 'map') renderMapPage();
+        }
+        resolve(loc);
+      },
+      () => resolve(null),
+      { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 }
+    );
+  });
+}
+
 // ── Dynamic weather background ─────────────────────────────
 function updateWeatherBackground(condition) {
   const bg = $('weather-bg');
@@ -243,10 +297,9 @@ function updateWeatherBackground(condition) {
   bg.innerHTML = '';
   bg.className = 'weather-bg';
 
-  const lat = state.iotData?.location?.lat || 22.738318;
-  const lon = state.iotData?.location?.lng || 88.479709;
+  const { lat, lng: lon } = getActiveCoordinates();
   const pos = calculateSolarPosition(new Date(), lat, lon);
-  const isNight = pos.elevation < 0;
+  const isNight = pos.elevation < -0.833;
 
   if (isNight) {
     bg.classList.add('night');
@@ -303,6 +356,7 @@ function updateLastUpdatedChip() {
 
 // ── Page navigation ────────────────────────────────────────
 function navigateTo(page) {
+  if (page === 'ai') page = 'forecast';
   state.currentPage = page;
 
   $$('.page').forEach(p => p.classList.remove('active'));
@@ -318,9 +372,11 @@ function navigateTo(page) {
   });
 
   // Page-specific renders
+  if (page === 'dashboard') {
+    updateSunMoonWidget(state.iotData);
+    if (state.aiPrediction) renderMainTempChart(state.aiPrediction);
+  }
   if (page === 'sensors') renderSensorsPage();
-  if (page === 'ai') renderAIPage();
-  if (page === 'ailab') renderAILabPage();
   if (page === 'forecast') renderForecastPage();
   if (page === 'intelligence') renderIntelligencePage();
   if (page === 'analytics') renderAnalyticsPage();
@@ -330,6 +386,7 @@ function navigateTo(page) {
 
   const content = $('page-content');
   if (content) content.scrollTop = 0;
+  refreshIcons();
 }
 
 // ── IoT Status rendering ───────────────────────────────────
@@ -356,8 +413,9 @@ function renderIoTStatus(data) {
 
 // ── Location rendering ─────────────────────────────────────
 function renderLocation(loc) {
-  setText('location-city', loc.city);
-  setText('location-detail', `${loc.state}, ${loc.country}`);
+  const active = loc || getActiveCoordinates();
+  setText('location-city', active.city || 'Barrackpore');
+  setText('location-detail', [active.state, active.country].filter(Boolean).join(', '));
 }
 
 // ── Current weather card ───────────────────────────────────
@@ -447,10 +505,11 @@ function renderCurrentWeather(data) {
   }
 
   renderIoTStatus(data);
-  renderLocation(data.location);
+  renderLocation(getActiveCoordinates());
   updateWeatherBackground(c.condition);
   updateWeatherCardAnimation(c.condition);
   updateAqiCardImage(c.aqi);
+  updateSunMoonWidget(data);
   if (state.aiPrediction?.tomorrow) {
     updateTomorrowCard(state.aiPrediction.tomorrow);
   } else if (data.daily && data.daily.length > 1) {
@@ -620,11 +679,176 @@ function calculateMoonPosition(date, lat, lon) {
   return { azimuth, elevation };
 }
 
+function compassDirection(azimuth) {
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const norm = ((Number(azimuth || 0) % 360) + 360) % 360;
+  return dirs[Math.round(norm / 45) % 8];
+}
+
+function formatClock12(dateObj) {
+  if (!dateObj || Number.isNaN(dateObj.getTime())) return '—';
+  return dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+}
+
+function getSolarSunTimes(date, lat, lon) {
+  const startOfYear = new Date(date.getFullYear(), 0, 0);
+  const dayOfYear = Math.floor((date - startOfYear) / 86400000);
+  const gamma = ((2 * Math.PI) / 365) * (dayOfYear - 1 + (date.getHours() - 12) / 24);
+  const eot = 229.18 * (
+    0.000075 +
+    0.001868 * Math.cos(gamma) -
+    0.032077 * Math.sin(gamma) -
+    0.014615 * Math.cos(2 * gamma) -
+    0.040849 * Math.sin(2 * gamma)
+  );
+  const decl =
+    0.006918 -
+    0.399912 * Math.cos(gamma) +
+    0.070257 * Math.sin(gamma) -
+    0.006758 * Math.cos(2 * gamma) +
+    0.000907 * Math.sin(2 * gamma) -
+    0.002697 * Math.cos(3 * gamma) +
+    0.00148 * Math.sin(3 * gamma);
+
+  const latRad = (lat * Math.PI) / 180;
+  const zenithRad = (90.833 * Math.PI) / 180;
+  const cosHa = clampNum(
+    (Math.cos(zenithRad) / (Math.cos(latRad) * Math.cos(decl))) - Math.tan(latRad) * Math.tan(decl),
+    -1,
+    1
+  );
+  const haDeg = (Math.acos(cosHa) * 180) / Math.PI;
+  const tzOffsetMin = -date.getTimezoneOffset();
+  const solarNoonMin = 720 - 4 * lon - eot + tzOffsetMin;
+  const sunriseMin = solarNoonMin - haDeg * 4;
+  const sunsetMin = solarNoonMin + haDeg * 4;
+  const dayLenMin = Math.max(0, Math.round(sunsetMin - sunriseMin));
+
+  const dayMidnight = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const sunriseDate = new Date(dayMidnight.getTime() + sunriseMin * 60000);
+  const sunsetDate = new Date(dayMidnight.getTime() + sunsetMin * 60000);
+  const solarNoonDate = new Date(dayMidnight.getTime() + solarNoonMin * 60000);
+
+  return {
+    sunriseDate,
+    sunsetDate,
+    solarNoonDate,
+    sunriseStr: formatClock12(sunriseDate),
+    sunsetStr: formatClock12(sunsetDate),
+    solarNoonStr: formatClock12(solarNoonDate),
+    dayLengthStr: `${Math.floor(dayLenMin / 60)}h ${dayLenMin % 60}m`,
+  };
+}
+
+function getLunarCycleInfo(date, sunriseDate, sunsetDate) {
+  const synodicDays = 29.53058867;
+  const refNewMoonMs = Date.UTC(2000, 0, 6, 18, 14, 0);
+  const daysSinceRef = (date.getTime() - refNewMoonMs) / 86400000;
+  const ageDays = ((daysSinceRef % synodicDays) + synodicDays) % synodicDays;
+  const phaseFrac = ageDays / synodicDays;
+  const illuminationPct = Math.round(((1 - Math.cos(phaseFrac * 2 * Math.PI)) / 2) * 100);
+
+  let phaseName = 'New Moon';
+  if (ageDays >= 1.84 && ageDays < 5.54) phaseName = 'Waxing Crescent';
+  else if (ageDays < 9.23) phaseName = 'First Quarter';
+  else if (ageDays < 12.92) phaseName = 'Waxing Gibbous';
+  else if (ageDays < 16.61) phaseName = 'Full Moon';
+  else if (ageDays < 20.30) phaseName = 'Waning Gibbous';
+  else if (ageDays < 23.99) phaseName = 'Last Quarter';
+  else if (ageDays < 27.69) phaseName = 'Waning Crescent';
+
+  // Moon rises/sets ~50 minutes later per lunar day relative to solar cycle
+  const shiftMs = phaseFrac * 86400000;
+  const moonriseDate = new Date(sunriseDate.getTime() + shiftMs);
+  const moonsetDate = new Date(sunsetDate.getTime() + shiftMs);
+
+  return {
+    ageDays: +ageDays.toFixed(1),
+    illuminationPct,
+    phaseName,
+    moonriseStr: formatClock12(moonriseDate),
+    moonsetStr: formatClock12(moonsetDate),
+  };
+}
+
+function getCelestialMetrics(date = new Date(), lat = 22.7383, lon = 88.4797) {
+  const solarPos = calculateSolarPosition(date, lat, lon);
+  const moonPos = calculateMoonPosition(date, lat, lon);
+  const sunTimes = getSolarSunTimes(date, lat, lon);
+  const lunar = getLunarCycleInfo(date, sunTimes.sunriseDate, sunTimes.sunsetDate);
+  return {
+    solarPos,
+    moonPos,
+    sunDir: compassDirection(solarPos.azimuth),
+    moonDir: compassDirection(moonPos.azimuth),
+    isDay: solarPos.elevation >= -0.833,
+    ...sunTimes,
+    ...lunar,
+  };
+}
+
+function positionOnHorizonArc(progress01) {
+  const t = clampNum(progress01, 0.04, 0.96);
+  const theta = Math.PI * (1 - t);
+  return {
+    cx: +(50 + 45 * Math.cos(theta)).toFixed(1),
+    cy: +(45 - 45 * Math.sin(theta)).toFixed(1),
+  };
+}
+
+function updateSunMoonWidget(iotData = state.iotData) {
+  const sunCard = $('sun-position-card');
+  const moonCard = $('moon-position-card');
+  if (!sunCard || !moonCard) return;
+
+  const coords = getActiveCoordinates();
+  const now = new Date();
+  const metrics = getCelestialMetrics(now, coords.lat, coords.lng);
+
+  setText('sun-moon-updated', `Updated ${formatTime(now)} · ${coords.city}`);
+
+  setText('sun-azimuth', `${metrics.solarPos.azimuth.toFixed(1)}°`);
+  setText('sun-direction', metrics.sunDir);
+  setText('sun-elevation', `${metrics.solarPos.elevation.toFixed(1)}°`);
+  setText('sun-horizon-badge', metrics.solarPos.elevation >= -0.833 ? 'Above Horizon' : 'Below Horizon');
+
+  const spanMs = Math.max(1, metrics.sunsetDate - metrics.sunriseDate);
+  const dayProg = metrics.isDay
+    ? (now - metrics.sunriseDate) / spanMs
+    : (metrics.solarPos.azimuth - 90) / 180;
+  const sunArc = positionOnHorizonArc(dayProg);
+  const sunGlow = $('sun-arc-glow');
+  const sunDot = $('sun-arc-dot');
+  if (sunGlow) { sunGlow.setAttribute('cx', sunArc.cx); sunGlow.setAttribute('cy', sunArc.cy); }
+  if (sunDot) { sunDot.setAttribute('cx', sunArc.cx); sunDot.setAttribute('cy', sunArc.cy); }
+
+  setText('moon-azimuth', `${metrics.moonPos.azimuth.toFixed(1)}°`);
+  setText('moon-direction', metrics.moonDir);
+  setText('moon-elevation', `${metrics.moonPos.elevation.toFixed(1)}°`);
+  setText('moon-horizon-badge', metrics.moonPos.elevation >= 0 ? 'Above Horizon' : 'Below Horizon');
+
+  const moonProg = (metrics.moonPos.azimuth - 90) / 180;
+  const moonArc = positionOnHorizonArc(Number.isFinite(moonProg) ? moonProg : 0.5);
+  const moonGlow = $('moon-arc-glow');
+  const moonDot = $('moon-arc-dot');
+  if (moonGlow) { moonGlow.setAttribute('cx', moonArc.cx); moonGlow.setAttribute('cy', moonArc.cy); }
+  if (moonDot) { moonDot.setAttribute('cx', moonArc.cx); moonDot.setAttribute('cy', moonArc.cy); }
+
+  if (metrics.isDay) {
+    sunCard.style.display = 'flex';
+    moonCard.style.display = 'none';
+  } else {
+    sunCard.style.display = 'none';
+    moonCard.style.display = 'flex';
+  }
+}
+
 // ── Sunrise / Sunset ───────────────────────────────────────
 function renderSunriseSunset(iotData) {
   const widget = $('sun-widget');
   if (!widget) return;
-  const sun = iotData?.sunriseSunset || MockData.getSunriseSunset(24.17);
+  const coords = getActiveCoordinates();
+  const sun = iotData?.sunriseSunset || MockData.getSunriseSunset(coords.lat);
   
   // Temporary: calculate solar position dynamically in frontend based on IoT data timestamp (or now)
   const dt = iotData?.lastUpdate ? new Date(iotData.lastUpdate) : new Date();
@@ -1268,363 +1492,22 @@ async function renderAnomalyDetection(iotData) {
   }
 }
 
-// ── AI full page ───────────────────────────────────────────
+// ── Unified AI Prediction + 7-Day Forecast page ──────────
 function renderAIPage() {
-  const container = $('ai-full-content');
-  if (!container || !state.aiPrediction) {
-    if (container) container.innerHTML = renderSkeletonState('AI prediction loading…');
-    return;
-  }
-
-  const data = state.aiPrediction;
-  const histTemps = data.hourly.map(h => h.temperature);
-  const histLabels = data.hourly.slice(0, 16).map(h => h.time);
-  const chart = Charts.areaChart(histTemps.slice(0, 16), histLabels, {
-    color: '#8B5CF6', fillFrom: '#8B5CF6', unit: '°C', w: 680, h: 160
-  });
-
-  container.innerHTML = `
-    <div class="card" style="margin-bottom:16px">
-      <div class="section-header">
-        <div>
-          <h3>Temperature Forecast — Next 24 Hours</h3>
-          <p style="margin-top:4px;font-size:0.8125rem;color:var(--text-3)">Model: ${data.modelVersion} · ${data.dataPoints?.toLocaleString()} training points · ${data.confidence}% confidence</p>
-        </div>
-        <span class="badge badge-ai">⬡ AI PREDICTED</span>
-      </div>
-      <div style="margin-top:8px;overflow:hidden;border-radius:var(--radius-md);background:var(--surface-2);padding:12px">
-        ${chart}
-      </div>
-    </div>
-    <div class="card" style="margin-bottom:16px">
-      <div class="section-header"><h3>Hourly Detail</h3></div>
-      <div style="overflow-x:auto">
-        <table style="width:100%;border-collapse:collapse;font-size:0.875rem">
-          <thead>
-            <tr style="color:var(--text-3);font-size:0.75rem;font-weight:600;border-bottom:1px solid var(--border)">
-              <th style="padding:8px 12px;text-align:left">Time</th>
-              <th style="padding:8px 12px;text-align:left">Condition</th>
-              <th style="padding:8px 12px;text-align:right">Temp</th>
-              <th style="padding:8px 12px;text-align:right">Humidity</th>
-              <th style="padding:8px 12px;text-align:right">Rain %</th>
-              <th style="padding:8px 12px;text-align:right">Wind</th>
-              <th style="padding:8px 12px;text-align:right">Confidence</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${data.hourly.slice(0, 24).map(h => `
-              <tr style="${h.isNow ? 'background:var(--ai-bg);font-weight:600' : ''};border-bottom:1px solid var(--border)">
-                <td style="padding:8px 12px">${h.isNow ? '<strong>Now</strong>' : h.time}</td>
-                <td style="padding:8px 12px">${getWeatherIcon(h.condition)} ${getWeatherLabel(h.condition)}</td>
-                <td style="padding:8px 12px;text-align:right;font-weight:600">${h.temperature}°C</td>
-                <td style="padding:8px 12px;text-align:right">${h.humidity}%</td>
-                <td style="padding:8px 12px;text-align:right;color:#60A5FA">${h.rainProbability}%</td>
-                <td style="padding:8px 12px;text-align:right">${h.windSpeed} km/h</td>
-                <td style="padding:8px 12px;text-align:right;color:var(--text-3)">${h.confidence}%</td>
-              </tr>`).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>
-    <div class="card" style="padding:14px 16px;background:var(--ai-bg);border:1px solid var(--ai-border)">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-        <span style="font-size:1.2rem">🤖</span>
-        <strong style="color:var(--ai-color)">AI Summary</strong>
-        <span class="badge badge-ai" style="margin-left:auto">Generated by Local AI Model</span>
-      </div>
-      <p style="color:var(--text-2);line-height:1.6">${data.summary}</p>
-      <p style="font-size:0.75rem;color:var(--text-3);margin-top:8px">
-        Generated: ${formatTime(data.generated)} · Confidence: ${data.confidence}% · Model: ${data.modelVersion}
-      </p>
-    </div>`;
+  renderForecastPage();
 }
 
-// ── AI Lab page ────────────────────────────────────────────
-async function renderAILabPage() {
-  // Model performance
-  await loadAndRenderModelPerformance();
-  // AI vs Actual
-  await loadAndRenderAIVsActual();
-  // XAI
-  await loadAndRenderXAI();
-  // Model comparison
-  renderModelComparison();
-  // Local vs External
-  renderLocalVsExternal();
-}
-
-async function loadAndRenderModelPerformance() {
-  const grid = $('model-info-grid');
-  const metrics = $('model-metrics-content');
-  const badge = $('model-status-badge');
-  if (!grid) return;
-
-  try {
-    const perf = state.modelPerformance || await API.getModelPerformance();
-    state.modelPerformance = perf;
-
-    if (!perf || perf.error || !perf.model) {
-      if (badge) {
-        badge.className = 'model-status-badge warning';
-        badge.textContent = '⚠ Unavailable';
-      }
-      grid.innerHTML = `<p class="metric-na">${perf?.error || 'Model performance data unavailable.'}</p>`;
-      if (metrics) metrics.innerHTML = '';
-      return;
-    }
-
-    const m = perf.model;
-
-    if (badge) {
-      badge.className = `model-status-badge ${perf.status}`;
-      badge.textContent = `● ${perf.status.charAt(0).toUpperCase() + perf.status.slice(1)}`;
-    }
-
-    grid.innerHTML = [
-      { label: 'Model Name', value: m.name },
-      { label: 'Type', value: m.type },
-      { label: 'Trained', value: m.trainingDate },
-      { label: 'Training Data', value: m.trainingRecords.toLocaleString() + ' records' },
-      { label: 'Features', value: m.features + ' inputs' },
-      { label: 'Version', value: m.version },
-    ].map(s => `
-      <div class="model-info-stat">
-        <div class="mis-label">${s.label}</div>
-        <div class="mis-value">${s.value}</div>
-      </div>`).join('');
-
-    if (metrics) {
-      const pm = perf.metrics;
-      metrics.innerHTML = `
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-          <div>
-            <h4 style="font-size:0.8125rem;color:var(--text-3);margin-bottom:10px">Temperature Model</h4>
-            ${pm.temperature.available ? `
-            <div class="metric-row"><span class="metric-name">MAE</span><span class="metric-value">${pm.temperature.mae}°C</span></div>
-            <div class="metric-row"><span class="metric-name">RMSE</span><span class="metric-value">${pm.temperature.rmse}°C</span></div>
-            <div class="metric-row"><span class="metric-name">R²</span><span class="metric-value">${pm.temperature.r2}</span></div>
-            ` : '<div class="metric-na">Not available yet</div>'}
-          </div>
-          <div>
-            <h4 style="font-size:0.8125rem;color:var(--text-3);margin-bottom:10px">Rain Prediction</h4>
-            ${pm.rain.available ? `
-            <div class="metric-row"><span class="metric-name">Accuracy</span><span class="metric-value">${pm.rain.accuracy}%</span></div>
-            <div class="metric-row"><span class="metric-name">Precision</span><span class="metric-value">${pm.rain.precision}</span></div>
-            <div class="metric-row"><span class="metric-name">Recall</span><span class="metric-value">${pm.rain.recall}</span></div>
-            ` : '<div class="metric-na">Not available yet</div>'}
-          </div>
-          <div>
-            <h4 style="font-size:0.8125rem;color:var(--text-3);margin-bottom:10px">AQI Model</h4>
-            <div class="metric-na" style="padding:12px 0;font-size:0.8125rem">⚠ Not available yet<br><span style="font-size:0.75rem">${pm.aqi?.reason || 'Requires additional sensor calibration data.'}</span></div>
-          </div>
-          <div>
-            <h4 style="font-size:0.8125rem;color:var(--text-3);margin-bottom:10px">Wind Model</h4>
-            <div class="metric-na" style="padding:12px 0;font-size:0.8125rem">⚠ Not available yet<br><span style="font-size:0.75rem">${pm.wind?.reason || 'Wind speed prediction model in development.'}</span></div>
-          </div>
-        </div>`;
-    }
-  } catch {
-    if (grid) grid.innerHTML = '<p class="metric-na">Model performance data unavailable.</p>';
-  }
-}
-
-async function loadAndRenderAIVsActual() {
-  const summary = $('ai-vs-actual-summary');
-  const chartWrap = $('ai-vs-actual-chart');
-  const tableWrap = $('ai-vs-actual-table-wrap');
-  if (!summary) return;
-
-  try {
-    const iotData = state.iotData;
-    const aiPred = state.aiPrediction;
-    if (!iotData || !aiPred) {
-      if (summary) summary.innerHTML = '<p class="metric-na">Load IoT data first.</p>';
-      return;
-    }
-
-    const result = await API.getAIVsActual(aiPred.hourly, iotData.history);
-    state.aiVsActual = result;
-
-    if (!result || result.error || !Array.isArray(result.validations) || result.validations.length === 0) {
-      summary.innerHTML = `<p class="metric-na">${result?.error || 'Not enough historical sensor readings for AI validation yet.'}</p>`;
-      if (chartWrap) chartWrap.innerHTML = '';
-      if (tableWrap) tableWrap.innerHTML = '';
-      return;
-    }
-
-    const s = result.summary || {};
-
-    if (summary) {
-      summary.innerHTML = `
-        <div class="model-info-grid">
-          <div class="model-info-stat"><div class="mis-label">Overall Accuracy</div><div class="mis-value" style="color:var(--primary)">${s.overallAccuracy != null ? s.overallAccuracy + '%' : 'N/A'}</div></div>
-          <div class="model-info-stat"><div class="mis-label">Temp Accuracy</div><div class="mis-value">${s.temperatureAccuracy != null ? s.temperatureAccuracy + '%' : 'N/A'}</div></div>
-          <div class="model-info-stat"><div class="mis-label">Humidity Accuracy</div><div class="mis-value">${s.humidityAccuracy != null ? s.humidityAccuracy + '%' : 'N/A'}</div></div>
-          <div class="model-info-stat"><div class="mis-label">Temp MAE</div><div class="mis-value">${s.mae != null ? s.mae + '°C' : 'N/A'}</div></div>
-          <div class="model-info-stat"><div class="mis-label">RMSE</div><div class="mis-value">${s.rmse != null ? s.rmse + '°C' : 'N/A'}</div></div>
-          <div class="model-info-stat"><div class="mis-label">Data Points</div><div class="mis-value">${s.dataPoints ?? result.validations.length}</div></div>
-        </div>`;
-    }
-
-    // Multi-line chart
-    if (chartWrap) {
-      const predicted = result.validations.map(v => v.predicted.temperature);
-      const actual = result.validations.map(v => v.actual.temperature);
-      const labels = result.validations.map(v => v.time);
-      chartWrap.innerHTML = result.validations.length >= 2 ? `
-        <div style="padding:12px;background:var(--surface-2);border-radius:var(--radius-md)">
-          ${Charts.multiLineChart([
-        { label: 'AI Predicted', values: predicted, color: '#8B5CF6', dashed: true },
-        { label: 'Actual (IoT)', values: actual, color: '#10B981', dashed: false },
-      ], labels, { unit: '°C' })}
-          <div style="display:flex;gap:16px;margin-top:8px;font-size:0.75rem">
-            <span style="color:#8B5CF6">— — AI Predicted</span>
-            <span style="color:#10B981">—— Actual (IoT)</span>
-          </div>
-        </div>` : '<p class="metric-na">Need at least 2 validation points to plot chart.</p>';
-    }
-
-    // Table
-    if (tableWrap) {
-      tableWrap.innerHTML = `
-        <table class="ai-vs-actual-table">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Predicted Temp</th>
-              <th>Actual Temp</th>
-              <th>Temp Error</th>
-              <th>Temp Accuracy</th>
-              <th>Humidity Accuracy</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${result.validations.map(v => {
-        const tempAcc = v.accuracies?.temperature;
-        const humAcc = v.accuracies?.humidity;
-        const tempCls = tempAcc >= 90 ? 'good' : tempAcc >= 75 ? 'ok' : 'bad';
-        const humCls = humAcc >= 90 ? 'good' : humAcc >= 75 ? 'ok' : 'bad';
-        return `
-              <tr>
-                <td>${v.time}</td>
-                <td>${v.predicted?.temperature != null ? v.predicted.temperature + '°C' : 'N/A'}</td>
-                <td>${v.actual?.temperature != null ? v.actual.temperature + '°C' : 'N/A'}</td>
-                <td>${v.errors?.temperature != null ? v.errors.temperature + '°C' : 'N/A'}</td>
-                <td>${tempAcc != null ? `<span class="acc-chip ${tempCls}">${tempAcc}%</span>` : '<span class="metric-na">N/A</span>'}</td>
-                <td>${humAcc != null ? `<span class="acc-chip ${humCls}">${humAcc}%</span>` : '<span class="metric-na">N/A</span>'}</td>
-              </tr>`;
-      }).join('')}
-          </tbody>
-        </table>`;
-    }
-  } catch {
-    if (summary) summary.innerHTML = '<p class="metric-na">AI validation data unavailable.</p>';
-  }
-}
-
-async function loadAndRenderXAI() {
-  const content = $('xai-content');
-  if (!content) return;
-
-  try {
-    const iotData = state.iotData;
-    const aiPred = state.aiPrediction;
-    if (!iotData || !aiPred) {
-      content.innerHTML = '<p class="metric-na">Load data first.</p>';
-      return;
-    }
-
-    const explanations = await API.getAIPredictionExplanation(aiPred, iotData.current);
-    state.aiExplanation = explanations;
-
-    if (!explanations || explanations.length === 0) {
-      content.innerHTML = '<p class="metric-na">No predictions available to explain yet.</p>';
-      return;
-    }
-
-    content.innerHTML = explanations.map(ex => `
-      <div style="margin-bottom:20px">
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
-          ${renderMeasureIcon(ex.target, ex.icon, 'md')}
-          <div>
-            <div style="font-size:0.9375rem;font-weight:700">${ex.target}</div>
-            <div style="font-size:0.8125rem;color:var(--text-3)">Predicted: <strong>${ex.value}</strong></div>
-          </div>
-        </div>
-        <div style="margin-bottom:12px">
-          ${ex.factors.map(f => `
-            <div class="xai-factor-bar">
-              <div class="xai-name">${f.name}</div>
-              <div class="xai-bar-track">
-                <div class="xai-bar-fill xai-fill-${f.direction}" style="width:${f.contribution}%"></div>
-              </div>
-              <div class="xai-pct">${f.contribution}%</div>
-            </div>
-            <div style="font-size:0.75rem;color:var(--text-3);margin-bottom:4px;padding-left:0">${f.detail}</div>
-          `).join('')}
-        </div>
-        <div class="xai-explanation">${ex.explanation}</div>
-      </div>`).join('<hr style="border:none;border-top:1px solid var(--border);margin:16px 0">');
-  } catch {
-    content.innerHTML = '<p class="metric-na">Explanation engine unavailable.</p>';
-  }
-}
-
-function renderModelComparison() {
-  const content = $('model-compare-content');
-  if (!content || !state.modelPerformance || !Array.isArray(state.modelPerformance.modelComparison)) return;
-
-  const models = state.modelPerformance.modelComparison;
-  const trainedDate = state.modelPerformance.model?.trainingDate;
-  const testRecords = state.modelPerformance.model?.testRecords;
-  const caption = trainedDate
-    ? `Comparison evaluated on ${testRecords ? testRecords.toLocaleString() + ' ' : ''}holdout test records (trained ${trainedDate}). Lower MAE/RMSE = better.`
-    : 'Lower MAE/RMSE = better.';
-
-  content.innerHTML = `
-    <table class="model-compare-table">
-      <thead>
-        <tr>
-          <th>Model</th>
-          <th>Temp MAE</th>
-          <th>Temp RMSE</th>
-          <th>Rain Accuracy</th>
-          <th>Latency</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${models.map(m => `
-          <tr class="${m.highlight ? 'best-model' : ''}">
-            <td>${m.name}${m.highlight ? '<span class="best-badge">CURRENT</span>' : ''}</td>
-            <td>${m.temp_mae}°C</td>
-            <td>${m.temp_rmse}°C</td>
-            <td>${m.rain_acc}%</td>
-            <td>${m.latency}ms</td>
-          </tr>`).join('')}
-      </tbody>
-    </table>
-    <p style="font-size:0.75rem;color:var(--text-3);margin-top:10px">${caption}</p>`;
-}
-
+// ── Local vs External comparison (Search page) ─────────────
 function renderLocalVsExternal() {
-  const content = $('local-vs-ext-content');
-  if (!content) return;
-
+  const searchResult = $('local-vs-ext-search');
   const iotData = state.iotData;
   const extData = state.externalWeather;
+  if (!searchResult || !extData) return;
+
   const iotLabel = iotData?.location?.city || state.deviceHealth?.device?.location?.city || 'Local Station';
-
   const result = API.getLocalVsExternal(iotData?.current, extData?.current, iotLabel);
-
   if (!result.available) {
-    content.innerHTML = `
-      <div style="padding:24px;text-align:center;color:var(--text-3)">
-        <div style="font-size:2rem;margin-bottom:8px">📍</div>
-        <p style="font-size:0.875rem">${result.reason}</p>
-        <button class="btn-add-location" style="margin:12px auto;display:flex" onclick="navigateTo('search')">
-          Search Location
-        </button>
-      </div>`;
+    hide(searchResult);
     return;
   }
 
@@ -1639,57 +1522,62 @@ function renderLocalVsExternal() {
       <td class="${row.significance === 'significant' ? 'diff-sig' : 'diff-norm'}">${fmtDiff(row.diff, row.unit)}</td>
     </tr>`).join('');
 
-  content.innerHTML = `
-    <table class="lve-table">
-      <thead>
-        <tr>
-          <th>Parameter</th>
-          <th>🏠 ${result.iotLocation}</th>
-          <th>🌐 ${result.externalLocation}</th>
-          <th>Difference</th>
-        </tr>
-      </thead>
-      <tbody>${rowsHtml}</tbody>
-    </table>
-    <div class="lve-insight">💡 ${result.insight}</div>`;
-
-  // Also render on search page
-  const searchResult = $('local-vs-ext-search');
-  if (searchResult && extData) {
-    show(searchResult);
-    searchResult.style.display = '';
-    searchResult.innerHTML = `
-      <div class="card">
-        <div class="section-header" style="margin-bottom:12px">
-          <h3>📍 Local vs External Comparison</h3>
-        </div>
-        <table class="lve-table">
-          <thead>
-            <tr>
-              <th>Parameter</th>
-              <th>🏠 ${result.iotLocation}</th>
-              <th>🌐 ${result.externalLocation}</th>
-              <th>Difference</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-        <div class="lve-insight">💡 ${result.insight}</div>
-      </div>`;
-  }
+  show(searchResult);
+  searchResult.style.display = '';
+  searchResult.innerHTML = `
+    <div class="card">
+      <div class="section-header" style="margin-bottom:12px">
+        <h3>📍 Local vs External Comparison</h3>
+      </div>
+      <table class="lve-table">
+        <thead>
+          <tr>
+            <th>Parameter</th>
+            <th>🏠 ${result.iotLocation}</th>
+            <th>🌐 ${result.externalLocation}</th>
+            <th>Difference</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      <div class="lve-insight">💡 ${result.insight}</div>
+    </div>`;
 }
 
-// ── Forecast page ──────────────────────────────────────────
+// ── Unified AI Prediction & 7-Day Forecast page ────────────
 function renderForecastPage() {
   const container = $('forecast-full-content');
   if (!container || !state.aiPrediction) {
-    if (container) container.innerHTML = renderSkeletonState('Loading forecast…');
+    if (container) container.innerHTML = renderSkeletonState('Loading AI prediction & forecast…');
     return;
   }
 
-  const daily = state.aiPrediction.daily;
+  const data = state.aiPrediction;
+  const daily = data.daily || [];
+  const hourly = data.hourly || [];
+  const histTemps = hourly.map(h => h.temperature);
+  const histLabels = hourly.slice(0, 16).map(h => h.time);
+  const chart = histTemps.length >= 2
+    ? Charts.areaChart(histTemps.slice(0, 16), histLabels, {
+        color: '#8B5CF6', fillFrom: '#8B5CF6', unit: '°C', w: 680, h: 160
+      })
+    : '<p style="color:var(--text-3);padding:16px;text-align:center">Chart unavailable</p>';
+
   container.innerHTML = `
-    <div class="card">
+    <div class="card" style="margin-bottom:16px">
+      <div class="section-header">
+        <div>
+          <h3>AI Temperature Forecast — Next 24 Hours</h3>
+          <p style="margin-top:4px;font-size:0.8125rem;color:var(--text-3)">Model: ${data.modelVersion} · ${data.dataPoints?.toLocaleString() || '—'} forecast days · ${data.confidence}% confidence</p>
+        </div>
+        <span class="badge badge-ai">⬡ AI PREDICTED</span>
+      </div>
+      <div style="margin-top:8px;overflow:hidden;border-radius:var(--radius-md);background:var(--surface-2);padding:12px">
+        ${chart}
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
       <div class="section-header"><h3>7-Day Forecast Overview</h3></div>
       <div class="seven-day-list">
         ${daily.map((d, i) => `
@@ -1709,6 +1597,49 @@ function renderForecastPage() {
             <span class="fr-temps">${d.high}° <span class="fr-low">/ ${d.low}°</span></span>
           </div>`).join('')}
       </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="section-header"><h3>Hourly Detail</h3></div>
+      <div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:0.875rem">
+          <thead>
+            <tr style="color:var(--text-3);font-size:0.75rem;font-weight:600;border-bottom:1px solid var(--border)">
+              <th style="padding:8px 12px;text-align:left">Time</th>
+              <th style="padding:8px 12px;text-align:left">Condition</th>
+              <th style="padding:8px 12px;text-align:right">Temp</th>
+              <th style="padding:8px 12px;text-align:right">Humidity</th>
+              <th style="padding:8px 12px;text-align:right">Rain %</th>
+              <th style="padding:8px 12px;text-align:right">Wind</th>
+              <th style="padding:8px 12px;text-align:right">Confidence</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${hourly.slice(0, 24).map(h => `
+              <tr style="${h.isNow ? 'background:var(--ai-bg);font-weight:600' : ''};border-bottom:1px solid var(--border)">
+                <td style="padding:8px 12px">${h.isNow ? '<strong>Now</strong>' : h.time}</td>
+                <td style="padding:8px 12px">${getWeatherIcon(h.condition)} ${getWeatherLabel(h.condition)}</td>
+                <td style="padding:8px 12px;text-align:right;font-weight:600">${h.temperature}°C</td>
+                <td style="padding:8px 12px;text-align:right">${h.humidity}%</td>
+                <td style="padding:8px 12px;text-align:right;color:#60A5FA">${h.rainProbability}%</td>
+                <td style="padding:8px 12px;text-align:right">${h.windSpeed} km/h</td>
+                <td style="padding:8px 12px;text-align:right;color:var(--text-3)">${h.confidence}%</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="padding:14px 16px;background:var(--ai-bg);border:1px solid var(--ai-border)">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <span style="font-size:1.2rem">🤖</span>
+        <strong style="color:var(--ai-color)">AI Summary</strong>
+        <span class="badge badge-ai" style="margin-left:auto">Generated by Local AI Model</span>
+      </div>
+      <p style="color:var(--text-2);line-height:1.6">${data.summary}</p>
+      <p style="font-size:0.75rem;color:var(--text-3);margin-top:8px">
+        Generated: ${formatTime(data.generated)} · Confidence: ${data.confidence}% · Model: ${data.modelVersion}
+      </p>
     </div>`;
 
   refreshIcons();
@@ -1880,18 +1811,18 @@ async function renderSystemAnalytics() {
 // ── Map page ───────────────────────────────────────────────
 function renderMapPage() {
   const stationReadings = $('map-station-readings');
-  if (!stationReadings || !state.iotData?.current) return;
+  if (!stationReadings) return;
 
-  const loc = state.iotData.location;
-  if (loc) {
-    setText('map-station-loc', `${loc.city}${loc.state ? ', ' + loc.state : ''} — ${Number(loc.lat).toFixed(4)}°N ${Number(loc.lng).toFixed(4)}°E`);
-  }
+  const loc = getActiveCoordinates();
+  const c = state.iotData?.current || {};
+  setText('map-station-name', state.deviceHealth?.device?.name || 'WeatherIQ Station Alpha');
+  setText('map-station-loc', `${loc.city}${loc.state ? ', ' + loc.state : ''} — ${Number(loc.lat).toFixed(4)}°N ${Number(loc.lng).toFixed(4)}°E`);
 
-  const c = state.iotData.current;
   stationReadings.innerHTML = [
-    { label: 'Temperature', value: `${c.temperature}°C` },
-    { label: 'Humidity', value: `${c.humidity}%` },
-    { label: 'AQI', value: `${c.aqi}` },
+    { label: 'Temperature', value: c.temperature != null ? `${c.temperature}°C` : 'N/A' },
+    { label: 'Humidity', value: c.humidity != null ? `${c.humidity}%` : 'N/A' },
+    { label: 'AQI', value: c.aqi != null ? `${c.aqi}` : 'N/A' },
+    { label: 'Pressure', value: c.pressure != null ? `${c.pressure} hPa` : 'N/A' },
     { label: 'Wind', value: c.windSpeed != null ? `${c.windSpeed} km/h` : 'N/A' },
   ].map(r => `
     <div class="sic-reading">
@@ -2137,6 +2068,33 @@ function renderSavedLocations() {
   refreshIcons();
 }
 
+function renderSettingsDeviceCard(iotData, deviceHealth) {
+  const dev = deviceHealth?.device || {};
+  const devLoc = dev.location || iotData?.location || {};
+  const statusVal = dev.status || iotData?.status || '—';
+  const lastUpdate = dev.lastComm || iotData?.lastUpdate;
+  const sigVal = dev.wifiQuality || (iotData?.signalStrength != null ? `${iotData.signalStrength}%` : iotData?.signal) || '—';
+  const batteryVal = dev.battery != null ? `${dev.battery}%` : (iotData?.batteryLevel != null ? `${iotData.batteryLevel}%` : '—');
+  const uptimeVal = dev.uptime != null ? `${dev.uptime}h` : '—';
+
+  return `
+    <div class="di-row"><span class="di-key">Device ID</span><span class="di-value">${dev.id || iotData?.deviceId || '—'}</span></div>
+    <div class="di-row"><span class="di-key">Station Name</span><span class="di-value">${dev.name || 'WeatherIQ Station'}</span></div>
+    <div class="di-row"><span class="di-key">Firmware</span><span class="di-value">${dev.firmware || iotData?.firmwareVersion || '—'}</span></div>
+    <div class="di-row"><span class="di-key">Battery</span><span class="di-value">${batteryVal}</span></div>
+    <div class="di-row"><span class="di-key">Signal Quality</span><span class="di-value">${sigVal}</span></div>
+    <div class="di-row"><span class="di-key">Uptime</span><span class="di-value">${uptimeVal}</span></div>
+    <div class="di-row"><span class="di-key">Status</span>
+      <span class="di-value" style="color:${dev.online === false || statusVal === 'offline' ? 'var(--danger)' : 'var(--iot-color)'}">${statusVal}</span>
+    </div>
+    <div class="di-row"><span class="di-key">Last Update</span>
+      <span class="di-value">${lastUpdate ? timeAgo(lastUpdate) : '—'}</span>
+    </div>
+    <div class="di-row"><span class="di-key">Location</span>
+      <span class="di-value">${devLoc.city || '—'}${devLoc.state ? ', ' + devLoc.state : ''}</span>
+    </div>`;
+}
+
 // ── Settings page (extended with tabs) ────────────────────
 function renderSettings() {
   const container = $('settings-content');
@@ -2144,19 +2102,20 @@ function renderSettings() {
 
   const iotData = state.iotData;
   const notifSettings = window.NotificationsManager ? NotificationsManager.getSettings() : {};
+  const activeTab = state.settingsTab || 'general';
 
   container.innerHTML = `
     <!-- Settings Tabs -->
     <div class="settings-tab-row">
-      <button class="settings-tab active" data-settings-tab="general">⚙️ General</button>
-      <button class="settings-tab" data-settings-tab="alerts">🔔 Alerts</button>
-      <button class="settings-tab" data-settings-tab="device">📡 Device</button>
-      <button class="settings-tab" data-settings-tab="demo">🎭 Demo</button>
-      <button class="settings-tab" data-settings-tab="about">ℹ️ About</button>
+      <button class="settings-tab ${activeTab === 'general' ? 'active' : ''}" data-settings-tab="general">⚙️ General</button>
+      <button class="settings-tab ${activeTab === 'alerts' ? 'active' : ''}" data-settings-tab="alerts">🔔 Alerts</button>
+      <button class="settings-tab ${activeTab === 'device' ? 'active' : ''}" data-settings-tab="device">📡 Device</button>
+      <button class="settings-tab ${activeTab === 'demo' ? 'active' : ''}" data-settings-tab="demo">🎭 Demo</button>
+      <button class="settings-tab ${activeTab === 'about' ? 'active' : ''}" data-settings-tab="about">ℹ️ About</button>
     </div>
 
     <!-- Tab: General -->
-    <div class="settings-panel active" id="settings-panel-general">
+    <div class="settings-panel ${activeTab === 'general' ? 'active' : ''}" id="settings-panel-general">
       <div class="settings-section">
         <h3>Appearance</h3>
         <div class="settings-row">
@@ -2175,10 +2134,10 @@ function renderSettings() {
         <div class="settings-row">
           <div>
             <div class="sr-label">Auto-Detect Location</div>
-            <div class="sr-desc">Use browser geolocation to detect your location</div>
+            <div class="sr-desc" id="auto-location-desc">${state.autoLocation && state.userLocation ? `Using browser GPS (${state.userLocation.lat}°N, ${state.userLocation.lng}°E)` : 'Use browser geolocation to override station coordinates'}</div>
           </div>
           <label class="toggle">
-            <input type="checkbox" id="auto-location-toggle">
+            <input type="checkbox" id="auto-location-toggle" ${state.autoLocation ? 'checked' : ''}>
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -2188,10 +2147,10 @@ function renderSettings() {
         <div class="settings-row">
           <div>
             <div class="sr-label">Auto-Refresh</div>
-            <div class="sr-desc">Automatically refresh IoT data every 60 seconds</div>
+            <div class="sr-desc">Automatically poll live IoT sensor data every 5 seconds</div>
           </div>
           <label class="toggle">
-            <input type="checkbox" id="auto-refresh-toggle" checked>
+            <input type="checkbox" id="auto-refresh-toggle" ${state.autoRefresh ? 'checked' : ''}>
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -2235,9 +2194,9 @@ function renderSettings() {
     </div>
 
     <!-- Tab: Alerts -->
-    <div class="settings-panel" id="settings-panel-alerts">
+    <div class="settings-panel ${activeTab === 'alerts' ? 'active' : ''}" id="settings-panel-alerts">
       <div class="settings-section">
-        <h3>Alert Preferences</h3>
+        <h3>Alert Preferences <span id="thresh-save-status" style="font-size:0.75rem;color:var(--iot-color);font-weight:600;margin-left:8px"></span></h3>
         <div class="alert-pref-item">
           <div class="apref-left">
             <div class="apref-icon">${renderMeasureIcon('rain', '', 'md')}</div>
@@ -2317,29 +2276,17 @@ function renderSettings() {
     </div>
 
     <!-- Tab: Device -->
-    <div class="settings-panel" id="settings-panel-device">
+    <div class="settings-panel ${activeTab === 'device' ? 'active' : ''}" id="settings-panel-device">
       <div class="settings-section">
         <h3>IoT Station</h3>
-        <div class="device-info-card">
-          <div class="di-row"><span class="di-key">Device ID</span><span class="di-value">${iotData?.deviceId || '—'}</span></div>
-          <div class="di-row"><span class="di-key">Firmware</span><span class="di-value">${iotData?.firmwareVersion || '—'}</span></div>
-          <div class="di-row"><span class="di-key">Battery</span><span class="di-value">${iotData?.batteryLevel != null ? iotData.batteryLevel + '%' : '—'}</span></div>
-          <div class="di-row"><span class="di-key">Signal Strength</span><span class="di-value">${iotData?.signalStrength != null ? iotData.signalStrength + '%' : iotData?.signal || '—'}</span></div>
-          <div class="di-row"><span class="di-key">Status</span>
-            <span class="di-value" style="color:var(--iot-color)">${iotData?.status || '—'}</span>
-          </div>
-          <div class="di-row"><span class="di-key">Last Update</span>
-            <span class="di-value">${iotData?.lastUpdate ? timeAgo(iotData.lastUpdate) : '—'}</span>
-          </div>
-          <div class="di-row"><span class="di-key">Location</span>
-            <span class="di-value">${iotData?.location?.city || '—'}, ${iotData?.location?.state || '—'}</span>
-          </div>
+        <div class="device-info-card" id="settings-device-info">
+          ${renderSettingsDeviceCard(iotData, state.deviceHealth)}
         </div>
       </div>
     </div>
 
     <!-- Tab: Demo Mode -->
-    <div class="settings-panel" id="settings-panel-demo">
+    <div class="settings-panel ${activeTab === 'demo' ? 'active' : ''}" id="settings-panel-demo">
       <div class="settings-section">
         <h3>🎭 Demo Mode</h3>
         <p style="font-size:0.8125rem;color:var(--text-3);margin-bottom:16px">
@@ -2373,7 +2320,7 @@ function renderSettings() {
     </div>
 
     <!-- Tab: About -->
-    <div class="settings-panel" id="settings-panel-about">
+    <div class="settings-panel ${activeTab === 'about' ? 'active' : ''}" id="settings-panel-about">
       <div class="settings-section">
         <h3>About WeatherIQ</h3>
         <div class="device-info-card">
@@ -2386,20 +2333,76 @@ function renderSettings() {
       </div>
     </div>`;
 
+  // Refresh live Device Health when Settings opens or Device tab clicked
+  const refreshSettingsDevice = async () => {
+    const devCard = $('settings-device-info');
+    if (!devCard) return;
+    try {
+      const health = await API.getDeviceHealth(state.iotData?.status);
+      state.deviceHealth = health;
+      devCard.innerHTML = renderSettingsDeviceCard(state.iotData, health);
+    } catch {}
+  };
+  if (!state.deviceHealth || activeTab === 'device') {
+    refreshSettingsDevice();
+  }
+
   // Wire settings tabs
   container.querySelectorAll('[data-settings-tab]').forEach(tab => {
     tab.addEventListener('click', () => {
+      state.settingsTab = tab.dataset.settingsTab;
       container.querySelectorAll('[data-settings-tab]').forEach(t => t.classList.remove('active'));
       container.querySelectorAll('.settings-panel').forEach(p => p.classList.remove('active'));
       tab.classList.add('active');
       const panel = $(`settings-panel-${tab.dataset.settingsTab}`);
       if (panel) panel.classList.add('active');
+      if (tab.dataset.settingsTab === 'device') refreshSettingsDevice();
     });
   });
 
   // Dark mode toggle
   const dt = $('dark-toggle');
   if (dt) dt.addEventListener('change', () => applyTheme(dt.checked ? 'dark' : 'light'));
+
+  // Auto-detect browser geolocation toggle
+  const autoLoc = $('auto-location-toggle');
+  const autoLocDesc = $('auto-location-desc');
+  if (autoLoc) {
+    autoLoc.addEventListener('change', async () => {
+      state.autoLocation = autoLoc.checked;
+      saveUIPrefs({ autoLocation: state.autoLocation });
+      if (state.autoLocation) {
+        if (autoLocDesc) autoLocDesc.textContent = 'Detecting browser GPS location…';
+        const loc = await requestBrowserLocation();
+        if (loc) {
+          if (autoLocDesc) autoLocDesc.textContent = `Using browser GPS (${loc.lat}°N, ${loc.lng}°E)`;
+        } else {
+          state.autoLocation = false;
+          autoLoc.checked = false;
+          saveUIPrefs({ autoLocation: false });
+          if (autoLocDesc) autoLocDesc.textContent = 'Geolocation permission denied or unavailable';
+        }
+      } else {
+        if (autoLocDesc) autoLocDesc.textContent = 'Use browser geolocation to override station coordinates';
+        if (state.iotData) {
+          renderLocation(getActiveCoordinates());
+          updateSunMoonWidget(state.iotData);
+          if (state.currentPage === 'map') renderMapPage();
+        }
+      }
+    });
+  }
+
+  // Auto-refresh polling toggle
+  const autoRef = $('auto-refresh-toggle');
+  if (autoRef) {
+    autoRef.addEventListener('change', () => {
+      state.autoRefresh = autoRef.checked;
+      saveUIPrefs({ autoRefresh: state.autoRefresh });
+      if (state.autoRefresh) startIoTPolling();
+      else stopIoTPolling();
+    });
+  }
 
   // AI Assistant provider settings
   const llmSave = $('llm-save-btn');
@@ -2458,6 +2461,32 @@ function renderSettings() {
       });
     }
   });
+
+  // Alert threshold inputs
+  const thresholdBindings = [
+    { id: 'thresh-rain', key: 'rain', min: 0, max: 100 },
+    { id: 'thresh-aqi', key: 'aqi', min: 0, max: 500 },
+    { id: 'thresh-temp', key: 'temperatureHigh', min: 10, max: 60 },
+    { id: 'thresh-uv', key: 'uv', min: 0, max: 15 },
+  ];
+  thresholdBindings.forEach(tb => {
+    const el = $(tb.id);
+    if (el && window.NotificationsManager) {
+      el.addEventListener('change', () => {
+        const parsed = parseFloat(el.value);
+        if (Number.isNaN(parsed)) return;
+        const clamped = clampNum(Math.round(parsed), tb.min, tb.max);
+        el.value = clamped;
+        NotificationsManager.updateSettings({ thresholds: { [tb.key]: clamped } });
+        if (state.iotData) NotificationsManager.checkThresholds(state.iotData);
+        const statusEl = $('thresh-save-status');
+        if (statusEl) {
+          statusEl.textContent = '✓ Saved';
+          setTimeout(() => { if ($('thresh-save-status')) $('thresh-save-status').textContent = ''; }, 1500);
+        }
+      });
+    }
+  });
 }
 
 // ── Demo Mode ──────────────────────────────────────────────
@@ -2472,9 +2501,9 @@ function toggleDemoMode(enabled) {
     // Restore real data
     if (state.iotData) {
       renderCurrentWeather(state.iotData);
-      renderSensorGrid(state.iotData);
-      renderRecommendations(state.iotData);
-      renderSafetyAlerts(state.iotData);
+      if (state.currentPage === 'sensors') renderSensorsPage();
+      if (state.currentPage === 'map') renderMapPage();
+      if (state.currentPage === 'intelligence') renderIntelligencePage();
     }
   }
 }
@@ -2493,10 +2522,8 @@ function applyDemoScenario() {
       current: { ...state.iotData?.current, ...scenario.current },
     };
     renderCurrentWeather(demoIoT);
-    renderSensorGrid(demoIoT);
-    renderWeatherScore(demoIoT);
-    renderActivityScores(demoIoT);
-    renderSunriseSunset(demoIoT);
+    if (state.currentPage === 'sensors') renderSensorsPage();
+    if (state.currentPage === 'map') renderMapPage();
   }
 }
 
@@ -2769,6 +2796,17 @@ function setupPWA() {
 }
 
 // ── Export wiring ──────────────────────────────────────────
+async function getExportHistory(range) {
+  if (state.historicalData && state.analyticsRange === range && state.historicalData.length > 0) {
+    return state.historicalData;
+  }
+  try {
+    const hist = await API.getHistoricalData(range);
+    if (Array.isArray(hist) && hist.length > 0) return hist;
+  } catch {}
+  return state.iotData?.history || [];
+}
+
 function setupExport() {
   if (!window.DataExporter) return;
 
@@ -2776,15 +2814,15 @@ function setupExport() {
   const exportJson = $('export-json');
   const exportPdf = $('export-pdf');
 
-  if (exportCsv) exportCsv.addEventListener('click', () => {
-    DataExporter.historyToCSV(
-      state.historicalData || state.iotData?.history || [],
-      `weatheriq-history-${state.exportRange}.csv`
-    );
+  if (exportCsv) exportCsv.addEventListener('click', async () => {
+    const hist = await getExportHistory(state.exportRange);
+    DataExporter.historyToCSV(hist, `weatheriq-history-${state.exportRange}.csv`);
   });
 
-  if (exportJson) exportJson.addEventListener('click', () => {
-    DataExporter.exportFullPackage(state.iotData, state.aiPrediction, state.externalWeather);
+  if (exportJson) exportJson.addEventListener('click', async () => {
+    const hist = await getExportHistory(state.exportRange);
+    const iotSnapshot = state.iotData ? { ...state.iotData, history: hist } : null;
+    DataExporter.exportFullPackage(iotSnapshot, state.aiPrediction, state.externalWeather);
   });
 
   if (exportPdf) exportPdf.addEventListener('click', () => {
@@ -2804,6 +2842,32 @@ function renderLoadingGrid(count) {
 }
 
 // ── IoT polling ────────────────────────────────────────────
+function stopIoTPolling() {
+  if (state.iotPollingTimer) {
+    clearInterval(state.iotPollingTimer);
+    state.iotPollingTimer = null;
+  }
+}
+
+function startIoTPolling() {
+  stopIoTPolling();
+  if (!state.autoRefresh) return;
+  state.iotPollingTimer = setInterval(async () => {
+    if (state.demoMode) return;
+    try {
+      const data = await API.getIoTData();
+      state.iotData = data;
+      renderCurrentWeather(data);
+      if (state.currentPage === 'sensors') renderSensorsPage();
+      if (state.currentPage === 'map') renderMapPage();
+      if (state.currentPage === 'intelligence') renderIntelligencePage();
+
+      // Check alert thresholds
+      if (window.NotificationsManager) NotificationsManager.checkThresholds(data);
+    } catch { /* keep showing last known data */ }
+  }, 5_000);
+}
+
 function setupPolling() {
   // Update relative time every 5 seconds
   setInterval(() => {
@@ -2814,23 +2878,14 @@ function setupPolling() {
     }
   }, 5_000);
 
-  // Refresh IoT data every 5 seconds
-  state.iotPollingTimer = setInterval(async () => {
-    try {
-      const data = await API.getIoTData();
-      state.iotData = data;
-      renderCurrentWeather(data);
-      renderSensorGrid(data);
-      renderIoTStatus(data);
-      renderWeatherScore(data);
-      renderActivityScores(data);
-      renderSunriseSunset(data);
-      if (state.currentPage === 'sensors') renderSensorsPage();
+  // Refresh Sun & Moon orbital widget every 60 seconds
+  setInterval(() => {
+    updateSunMoonWidget(state.iotData);
+  }, 60_000);
 
-      // Check alert thresholds
-      if (window.NotificationsManager) NotificationsManager.checkThresholds(data);
-    } catch { /* keep showing last known data */ }
-  }, 5_000);
+  if (state.autoRefresh) {
+    startIoTPolling();
+  }
 }
 
 // ── Event listeners ────────────────────────────────────────
@@ -2901,6 +2956,7 @@ function setupEventListeners() {
   const refreshBtn = $('location-refresh');
   if (refreshBtn) refreshBtn.addEventListener('click', async () => {
     refreshBtn.style.animation = 'spin 1s linear infinite';
+    if (state.autoLocation) await requestBrowserLocation();
     await loadIoTData();
     refreshBtn.style.animation = '';
   });
@@ -2967,22 +3023,6 @@ function setupEventListeners() {
     });
   }
 
-  // AI Lab tabs
-  const aiLabTabs = $('ai-lab-tabs');
-  if (aiLabTabs) {
-    aiLabTabs.querySelectorAll('.ai-lab-tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        aiLabTabs.querySelectorAll('.ai-lab-tab').forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
-        const panelId = `ailab-panel-${tab.dataset.tab}`;
-        document.querySelectorAll('.ai-lab-panel').forEach(p => p.classList.remove('active'));
-        const panel = $(panelId);
-        if (panel) panel.classList.add('active');
-        state.aiLabTab = tab.dataset.tab;
-      });
-    });
-  }
-
   // Time range selector (analytics)
   const rangeSelector = $('time-range-selector');
   if (rangeSelector) {
@@ -3021,16 +3061,6 @@ function setupEventListeners() {
     });
   }
 
-  // Map layer controls
-  const mapControls = document.querySelectorAll('.map-layer-btn');
-  mapControls.forEach(btn => {
-    btn.addEventListener('click', () => {
-      mapControls.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      state.mapLayer = btn.dataset.layer;
-    });
-  });
-
   // Demo banner close
   const demoBannerClose = $('demo-banner-close');
   if (demoBannerClose) demoBannerClose.addEventListener('click', () => {
@@ -3056,12 +3086,9 @@ async function loadIoTData() {
     state.iotData = data;
     state.lastUpdatedAt = new Date();
     renderCurrentWeather(data);
-    renderSensorGrid(data);
-    renderRecommendations(data);
-    renderSafetyAlerts(data);
-    renderWeatherScore(data);
-    renderActivityScores(data);
-    renderSunriseSunset(data);
+    if (state.currentPage === 'sensors') renderSensorsPage();
+    if (state.currentPage === 'map') renderMapPage();
+    if (state.currentPage === 'intelligence') renderIntelligencePage();
     return data;
   } catch {
     renderCurrentWeatherError();
@@ -3072,16 +3099,13 @@ async function loadAIPrediction() {
   try {
     const data = await API.getAIPrediction();
     state.aiPrediction = data;
-    renderAIPredictionCard(data);
-    renderHourlyForecast(data);
-    renderSevenDayForecast(data);
-    renderWeatherTimeline(data);
     renderMainTempChart(data);
     if (data.tomorrow) {
       updateTomorrowCard(data.tomorrow);
     } else if (data.daily && data.daily.length > 1) {
       updateTomorrowCard(data.daily[1]);
     }
+    if (state.currentPage === 'forecast') renderForecastPage();
     return data;
   } catch {
     renderAIError();
@@ -3092,6 +3116,9 @@ async function loadAIPrediction() {
 async function init() {
   // Apply saved theme immediately
   applyTheme(state.theme);
+
+  // Render immediate Sun/Moon calculation before data completes
+  updateSunMoonWidget(null);
 
   // Preload weather card assets for seamless transitions
   preloadCardImages();
@@ -3114,11 +3141,10 @@ async function init() {
   // Wire up all event listeners immediately so buttons work while data loads
   setupEventListeners();
 
-  // Fetch data in parallel
-  await Promise.all([
-    loadIoTData(),
-    loadAIPrediction(),
-  ]);
+  // Fetch data in parallel (and optional browser GPS override)
+  const tasks = [loadIoTData(), loadAIPrediction()];
+  if (state.autoLocation) tasks.push(requestBrowserLocation());
+  await Promise.all(tasks);
 
   state.isLoading = false;
 
@@ -3194,6 +3220,10 @@ window.runTemporaryPrediction = function() {
 };
 
 window.showCelestialDetails = function() {
+  const coords = getActiveCoordinates();
+  const now = new Date();
+  const m = getCelestialMetrics(now, coords.lat, coords.lng);
+
   const headerHtml = `
     <div style="display:flex;align-items:center;gap:12px;">
       <div style="width:40px;height:40px;border-radius:12px;background:var(--primary-light);color:var(--primary);display:flex;align-items:center;justify-content:center;">
@@ -3201,7 +3231,7 @@ window.showCelestialDetails = function() {
       </div>
       <div>
         <h2 style="font-size:1.1rem;font-weight:600;margin:0;color:var(--text-1);">Celestial Details</h2>
-        <div style="font-size:0.8rem;color:var(--text-3);">Extended Sun & Moon Data</div>
+        <div style="font-size:0.8rem;color:var(--text-3);">${escapeAssistantHtml(coords.city)} (${Number(coords.lat).toFixed(2)}°N, ${Number(coords.lng).toFixed(2)}°E)</div>
       </div>
     </div>
 `;
@@ -3210,50 +3240,56 @@ window.showCelestialDetails = function() {
     <div style="display:flex;flex-direction:column;gap:24px;padding-top:10px;">
       <!-- Sun Section -->
       <div style="background:var(--surface-2);border-radius:16px;padding:16px;border:1px solid rgba(255,167,38,0.2);">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;color:#FFA726;font-weight:600;">
-          <i data-lucide="sun"></i> Solar Tracking
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:8px;color:#FFA726;font-weight:600;">
+            <i data-lucide="sun"></i> Solar Tracking
+          </div>
+          <span style="font-size:0.75rem;color:var(--text-3)">Az ${m.solarPos.azimuth.toFixed(1)}° ${m.sunDir} · El ${m.solarPos.elevation.toFixed(1)}°</span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
           <div>
             <div style="font-size:0.75rem;color:var(--text-3);">Sunrise</div>
-            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">06:24 AM</div>
+            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">${m.sunriseStr}</div>
           </div>
           <div>
             <div style="font-size:0.75rem;color:var(--text-3);">Sunset</div>
-            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">18:42 PM</div>
+            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">${m.sunsetStr}</div>
           </div>
           <div>
             <div style="font-size:0.75rem;color:var(--text-3);">Solar Noon</div>
-            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">12:33 PM</div>
+            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">${m.solarNoonStr}</div>
           </div>
           <div>
             <div style="font-size:0.75rem;color:var(--text-3);">Day Length</div>
-            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">12h 18m</div>
+            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">${m.dayLengthStr}</div>
           </div>
         </div>
       </div>
 
       <!-- Moon Section -->
       <div style="background:var(--surface-2);border-radius:16px;padding:16px;border:1px solid rgba(144,202,249,0.2);">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;color:#90CAF9;font-weight:600;">
-          <i data-lucide="moon"></i> Lunar Tracking
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:8px;color:#90CAF9;font-weight:600;">
+            <i data-lucide="moon"></i> Lunar Tracking
+          </div>
+          <span style="font-size:0.75rem;color:var(--text-3)">Az ${m.moonPos.azimuth.toFixed(1)}° ${m.moonDir} · El ${m.moonPos.elevation.toFixed(1)}°</span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
           <div>
             <div style="font-size:0.75rem;color:var(--text-3);">Moon Phase</div>
-            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">Waxing Gibbous</div>
+            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">${m.phaseName}</div>
           </div>
           <div>
             <div style="font-size:0.75rem;color:var(--text-3);">Illumination</div>
-            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">78%</div>
+            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">${m.illuminationPct}% <span style="font-size:0.75rem;color:var(--text-3)">(Day ${m.ageDays})</span></div>
           </div>
           <div>
-            <div style="font-size:0.75rem;color:var(--text-3);">Moonrise</div>
-            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">14:15 PM</div>
+            <div style="font-size:0.75rem;color:var(--text-3);">Est. Moonrise</div>
+            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">${m.moonriseStr}</div>
           </div>
           <div>
-            <div style="font-size:0.75rem;color:var(--text-3);">Moonset</div>
-            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">02:30 AM</div>
+            <div style="font-size:0.75rem;color:var(--text-3);">Est. Moonset</div>
+            <div style="font-weight:600;color:var(--text-1);font-size:1.1rem;">${m.moonsetStr}</div>
           </div>
         </div>
       </div>

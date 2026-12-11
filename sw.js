@@ -3,7 +3,7 @@
 // Caches app shell and provides offline fallback.
 // ============================================================
 
-const CACHE_NAME   = 'weatheriq-v2.7';
+const CACHE_NAME   = 'weatheriq-v3.1';
 const SHELL_ASSETS = [
   './',
   './index.html',

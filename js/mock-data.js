@@ -363,7 +363,7 @@ function generateDeviceHealth(iotStatus = 'connected') {
       lastComm: isOnline ? new Date(Date.now() - 45000) : new Date(Date.now() - 7200000),
       dataRate: isOnline ? '2 readings/min' : 'Offline',
       battery: 87,
-      location: { lat: 24.1768, lng: 88.2712, city: 'Murshidabad', state: 'West Bengal' },
+      location: { lat: 22.7383, lng: 88.4797, city: 'Barrackpore', state: 'West Bengal' },
     },
     sensors,
     totalReadingsToday: isOnline ? Math.round(1200 + Math.random() * 400) : 0,
@@ -606,7 +606,7 @@ function generateLocalVsExternal(iotCurrent, externalCurrent) {
     insight = `Your local sensor shows ${Math.abs(first.diff)} ${first.unit} ${first.diff > 0 ? 'higher' : 'lower'} ${first.label.toLowerCase()} than the regional weather service. This may reflect microclimatic conditions.`;
   }
 
-  return { available: true, compared, insight, iotLocation: 'Murshidabad (IoT Station)', externalLocation: externalCurrent.city || 'Selected City' };
+  return { available: true, compared, insight, iotLocation: 'Barrackpore (IoT Station)', externalLocation: externalCurrent.city || 'Selected City' };
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -623,7 +623,7 @@ function generateWeatherTimeline(hourlyPrediction) {
 // ═══════════════════════════════════════════════════════════
 // NEW: SUNRISE / SUNSET
 // ═══════════════════════════════════════════════════════════
-function generateSunriseSunset(lat = 24.17) {
+function generateSunriseSunset(lat = 22.74) {
   const now = new Date();
   const month = now.getMonth();
   // Simplified calculation based on latitude
@@ -887,6 +887,7 @@ const CITIES_DB = [
   { city:'Darjeeling',      state:'West Bengal',        country:'India', lat:27.0360, lng:88.2627 },
   { city:'Shimla',          state:'Himachal Pradesh',   country:'India', lat:31.1048, lng:77.1734 },
   { city:'Dehradun',        state:'Uttarakhand',        country:'India', lat:30.3165, lng:78.0322 },
+  { city:'Barrackpore',     state:'West Bengal',        country:'India', lat:22.7383, lng:88.4797 },
   { city:'Murshidabad',     state:'West Bengal',        country:'India', lat:24.1768, lng:88.2712 },
   { city:'Siliguri',        state:'West Bengal',        country:'India', lat:26.7271, lng:88.3953 },
   { city:'Durgapur',        state:'West Bengal',        country:'India', lat:23.5204, lng:87.3119 },
@@ -916,7 +917,7 @@ const MockData = {
       deviceId:        'WX-IOT-001',
       firmwareVersion: '3.2.1',
       batteryLevel:    87,
-      location:        { lat:24.1768, lng:88.2712, city:'Live IoT Sensor', state:'Connected', country:'Local Network' },
+      location:        { lat:22.7383, lng:88.4797, city:'Barrackpore', state:'West Bengal', country:'India' },
       current: {
         temperature:    28.4,
         humidity:       71,
@@ -943,7 +944,7 @@ const MockData = {
       recommendations: generateRecommendations(condition, aqi, uv),
       doDont:          generateDoDont(condition, aqi, uv),
       safetyAlerts:    generateSafetyAlerts(condition, aqi, uv, wind),
-      sunriseSunset:   generateSunriseSunset(24.17),
+      sunriseSunset:   generateSunriseSunset(22.74),
     };
   },
 

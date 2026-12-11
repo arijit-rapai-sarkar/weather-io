@@ -13,6 +13,11 @@ const DataExporter = (() => {
     });
   }
 
+  function csvCell(val) {
+    const str = String(val ?? '');
+    return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  }
+
   // ── CSV Export ──────────────────────────────────────────────
   function historyToCSV(history, filename = 'weatheriq-history.csv') {
     if (!history || history.length === 0) {
@@ -34,7 +39,7 @@ const DataExporter = (() => {
       h.rainfall ?? 0,
     ]);
 
-    const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
+    const csv = [headers, ...rows].map(r => r.map(csvCell).join(',')).join('\n');
     downloadBlob(csv, filename, 'text/csv;charset=utf-8;');
   }
 

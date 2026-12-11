@@ -27,8 +27,8 @@
     rel="stylesheet">
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/style.css?v=2.7" />
-  <link rel="stylesheet" href="css/animations.css?v=2.7" />
+  <link rel="stylesheet" href="css/style.css?v=3.1" />
+  <link rel="stylesheet" href="css/animations.css?v=3.1" />
 </head>
 
 <body>
@@ -62,22 +62,31 @@
     </div>
 
     <nav class="sidebar-nav" aria-label="Sidebar navigation">
-      <a href="#" class="nav-item active" data-page="dashboard" id="nav-dashboard" title="Dashboard">
+      <a href="#" class="nav-item active" data-page="dashboard" id="nav-dashboard" title="Dashboard" aria-label="Dashboard">
         <i data-lucide="layout-dashboard"></i>
       </a>
-      <a href="#" class="nav-item" data-page="sensors" id="nav-sensors" title="Live Sensors">
+      <a href="#" class="nav-item" data-page="sensors" id="nav-sensors" title="Live Sensors" aria-label="Live Sensors">
         <i data-lucide="activity"></i>
       </a>
-      <a href="#" class="nav-item" data-page="map" id="nav-map" title="Weather Map">
-        <i data-lucide="map"></i>
-      </a>
-      <a href="#" class="nav-item" data-page="analytics" id="nav-analytics" title="Analytics">
-        <i data-lucide="bar-chart-2"></i>
-      </a>
-      <a href="#" class="nav-item" data-page="forecast" id="nav-forecast" title="Forecast">
+      <a href="#" class="nav-item" data-page="forecast" id="nav-forecast" title="AI & 7-Day Forecast" aria-label="AI & 7-Day Forecast">
         <i data-lucide="calendar-days"></i>
       </a>
-      <a href="#" class="nav-item" data-page="settings" id="nav-settings" title="Settings">
+      <a href="#" class="nav-item" data-page="intelligence" id="nav-intelligence" title="Weather Intelligence" aria-label="Weather Intelligence">
+        <i data-lucide="shield-check"></i>
+      </a>
+      <a href="#" class="nav-item" data-page="analytics" id="nav-analytics" title="Historical Analytics" aria-label="Historical Analytics">
+        <i data-lucide="bar-chart-2"></i>
+      </a>
+      <a href="#" class="nav-item" data-page="map" id="nav-map" title="Weather Map" aria-label="Weather Map">
+        <i data-lucide="map"></i>
+      </a>
+      <a href="#" class="nav-item" data-page="search" id="nav-search" title="Search Location" aria-label="Search Location">
+        <i data-lucide="search"></i>
+      </a>
+      <a href="#" class="nav-item" data-page="saved" id="nav-saved" title="Saved Locations" aria-label="Saved Locations">
+        <i data-lucide="bookmark"></i>
+      </a>
+      <a href="#" class="nav-item" data-page="settings" id="nav-settings" title="Settings" aria-label="Settings">
         <i data-lucide="settings"></i>
       </a>
     </nav>
@@ -100,6 +109,7 @@
     <div class="notif-filter-row" id="notif-filter-row">
       <button class="notif-filter-btn active" data-filter="all">All</button>
       <button class="notif-filter-btn" data-filter="weather">🌦 Weather</button>
+      <button class="notif-filter-btn" data-filter="sensor">📊 Sensor</button>
       <button class="notif-filter-btn" data-filter="iot">📡 IoT</button>
       <button class="notif-filter-btn" data-filter="ai">🤖 AI</button>
       <button class="notif-filter-btn" data-filter="safety">⚠️ Safety</button>
@@ -114,9 +124,14 @@
 
     <!-- ── Topbar ─────────────────────────────────────────────── -->
     <header class="topbar" id="topbar" role="banner">
-      <div class="topbar-left" style="display: flex; flex-direction: column; justify-content: center;">
-        <span style="font-size: 0.875rem; color: var(--text-2); font-weight: 500;">Hello,</span>
-        <span style="font-size: 1.25rem; font-weight: 700; color: var(--text-1);">User</span>
+      <div class="topbar-left">
+        <button class="icon-btn sidebar-toggle-btn" id="sidebar-toggle" aria-label="Open navigation menu" aria-expanded="false">
+          <i data-lucide="menu"></i>
+        </button>
+        <div style="display: flex; flex-direction: column; justify-content: center;">
+          <span style="font-size: 0.875rem; color: var(--text-2); font-weight: 500;">Hello,</span>
+          <span style="font-size: 1.25rem; font-weight: 700; color: var(--text-1);">User</span>
+        </div>
       </div>
 
       <div class="topbar-center">
@@ -309,7 +324,7 @@
               <div>
                 <h3 style="font-size: 1.25rem; font-weight: 600; color: var(--text-1); margin-bottom: 4px;">Sun & Moon
                   Position</h3>
-                <span style="font-size: 0.85rem; color: var(--text-3);">Updated now</span>
+                <span id="sun-moon-updated" style="font-size: 0.85rem; color: var(--text-3);">Calculating…</span>
               </div>
 
               <!-- Sun Card -->
@@ -321,7 +336,7 @@
                     style="display: flex; align-items: center; gap: 8px; color: var(--text-1); font-weight: 500; font-size: 1.1rem;">
                     Sun
                   </div>
-                  <div
+                  <div id="sun-horizon-badge"
                     style="background: rgba(255, 167, 38, 0.15); color: #FFA726; padding: 4px 10px; border-radius: 99px; font-size: 0.75rem; font-weight: 600; display: flex; align-items: center; gap: 6px;">
                     Above Horizon
                   </div>
@@ -333,12 +348,12 @@
                   <div style="display: flex; gap: 24px;">
                     <div>
                       <div style="font-size: 0.75rem; color: var(--text-3); margin-bottom: 4px;">Azimuth</div>
-                      <div style="font-size: 1.5rem; font-weight: 600; color: var(--text-1); line-height: 1;">126.4°</div>
-                      <div style="font-size: 0.75rem; color: var(--text-3); margin-top: 4px;">SE</div>
+                      <div id="sun-azimuth" style="font-size: 1.5rem; font-weight: 600; color: var(--text-1); line-height: 1;">—°</div>
+                      <div id="sun-direction" style="font-size: 0.75rem; color: var(--text-3); margin-top: 4px;">—</div>
                     </div>
                     <div>
                       <div style="font-size: 0.75rem; color: var(--text-3); margin-bottom: 4px;">Elevation</div>
-                      <div style="font-size: 1.5rem; font-weight: 600; color: var(--text-1); line-height: 1;">43.8°</div>
+                      <div id="sun-elevation" style="font-size: 1.5rem; font-weight: 600; color: var(--text-1); line-height: 1;">—°</div>
                     </div>
                   </div>
 
@@ -349,8 +364,8 @@
                         stroke-dasharray="3 3" opacity="0.4" />
                       <line x1="0" y1="45" x2="100" y2="45" stroke="var(--text-3)" stroke-width="1" opacity="0.4" />
                       <!-- Sun Dot & Glow -->
-                      <circle cx="35" cy="18" r="6" fill="rgba(255,167,38,0.3)" filter="blur(3px)" />
-                      <circle cx="35" cy="18" r="3" fill="#FFA726" />
+                      <circle id="sun-arc-glow" cx="50" cy="10" r="6" fill="rgba(255,167,38,0.3)" filter="blur(3px)" />
+                      <circle id="sun-arc-dot" cx="50" cy="10" r="3" fill="#FFA726" />
 
                       <!-- Dots on baseline -->
                       <circle cx="5" cy="45" r="1.5" fill="var(--text-3)" />
@@ -367,14 +382,14 @@
 
               <!-- Moon Card -->
               <div id="moon-position-card"
-                style="background: radial-gradient(circle at 10% 10%, rgba(144,202,249,0.15) 0%, rgba(0,0,0,0) 60%), var(--surface-2); border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 16px; position: relative; overflow: hidden; margin-bottom: 8px; display: none;">
+                style="background: radial-gradient(circle at 10% 10%, rgba(144,202,249,0.15) 0%, rgba(0,0,0,0) 60%), var(--surface-2); border-radius: 20px; padding: 20px; display: none; flex-direction: column; gap: 16px; position: relative; overflow: hidden; margin-bottom: 8px;">
                 <!-- Header -->
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                   <div
                     style="display: flex; align-items: center; gap: 8px; color: var(--text-1); font-weight: 500; font-size: 1.1rem;">
                     Moon
                   </div>
-                  <div
+                  <div id="moon-horizon-badge"
                     style="background: rgba(144, 202, 249, 0.15); color: #90CAF9; padding: 4px 10px; border-radius: 99px; font-size: 0.75rem; font-weight: 600; display: flex; align-items: center; gap: 6px;">
                     Above Horizon
                   </div>
@@ -386,12 +401,12 @@
                   <div style="display: flex; gap: 24px;">
                     <div>
                       <div style="font-size: 0.75rem; color: var(--text-3); margin-bottom: 4px;">Azimuth</div>
-                      <div style="font-size: 1.5rem; font-weight: 600; color: var(--text-1); line-height: 1;">224.6°</div>
-                      <div style="font-size: 0.75rem; color: var(--text-3); margin-top: 4px;">SW</div>
+                      <div id="moon-azimuth" style="font-size: 1.5rem; font-weight: 600; color: var(--text-1); line-height: 1;">—°</div>
+                      <div id="moon-direction" style="font-size: 0.75rem; color: var(--text-3); margin-top: 4px;">—</div>
                     </div>
                     <div>
                       <div style="font-size: 0.75rem; color: var(--text-3); margin-bottom: 4px;">Elevation</div>
-                      <div style="font-size: 1.5rem; font-weight: 600; color: var(--text-1); line-height: 1;">38.2°</div>
+                      <div id="moon-elevation" style="font-size: 1.5rem; font-weight: 600; color: var(--text-1); line-height: 1;">—°</div>
                     </div>
                   </div>
 
@@ -402,8 +417,8 @@
                         stroke-dasharray="3 3" opacity="0.4" />
                       <line x1="0" y1="45" x2="100" y2="45" stroke="var(--text-3)" stroke-width="1" opacity="0.4" />
                       <!-- Moon Dot & Glow -->
-                      <circle cx="70" cy="20" r="6" fill="rgba(144,202,249,0.3)" filter="blur(3px)" />
-                      <circle cx="70" cy="20" r="3" fill="#90CAF9" />
+                      <circle id="moon-arc-glow" cx="50" cy="10" r="6" fill="rgba(144,202,249,0.3)" filter="blur(3px)" />
+                      <circle id="moon-arc-dot" cx="50" cy="10" r="3" fill="#90CAF9" />
 
                       <!-- Dots on baseline -->
                       <circle cx="5" cy="45" r="1.5" fill="var(--text-3)" />
@@ -417,28 +432,6 @@
                   </div>
                 </div>
               </div>
-
-              <script>
-                function updateSunMoonVisibility() {
-                  const sunCard = document.getElementById('sun-position-card');
-                  const moonCard = document.getElementById('moon-position-card');
-                  if (!sunCard || !moonCard) return;
-                  
-                  const hour = new Date().getHours();
-                  // Simple heuristic: Sun is above horizon from 6 AM to 6 PM (18:00)
-                  const isDay = hour >= 6 && hour < 18;
-                  
-                  if (isDay) {
-                    sunCard.style.display = 'flex';
-                    moonCard.style.display = 'none';
-                  } else {
-                    sunCard.style.display = 'none';
-                    moonCard.style.display = 'flex';
-                  }
-                }
-                updateSunMoonVisibility();
-                setInterval(updateSunMoonVisibility, 60000);
-              </script>
 
               <button onclick="showCelestialDetails()"
                 style="width: 100%; padding: 14px; border-radius: 99px; border: none; background: var(--primary-light); color: var(--primary); font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s; display: flex; justify-content: center; align-items: center; gap: 8px;"
@@ -491,7 +484,7 @@
 
               <button class="btn-primary" onclick="navigateTo('forecast')"
                 style="width:100%;margin-top:16px;border-radius:99px;padding:12px;background:var(--accent);color:white;font-weight:600;display:flex;justify-content:center;align-items:center;gap:8px;cursor:pointer;border:none;box-shadow:var(--shadow-md);">
-                <i data-lucide="calendar" style="width:18px;height:18px;"></i> Next 5 Days
+                <i data-lucide="calendar" style="width:18px;height:18px;"></i> AI &amp; 7-Day Forecast
               </button>
             </div>
 
@@ -546,28 +539,20 @@
         <div class="page-header">
           <h1>Weather Map</h1>
         </div>
-        <div class="map-layer-controls">
-          <button class="map-layer-btn active" data-layer="station">📡 IoT Station</button>
-          <button class="map-layer-btn" data-layer="temperature"><img src="images/icons/temperature.png" alt="" class="measure-icon measure-icon-xs" /> Temperature</button>
-          <button class="map-layer-btn" data-layer="rain"><img src="images/icons/rainfall.png" alt="" class="measure-icon measure-icon-xs" /> Rainfall</button>
-          <button class="map-layer-btn" data-layer="aqi"><img src="images/icons/air_quality.png" alt="" class="measure-icon measure-icon-xs" /> Air Quality</button>
-          <button class="map-layer-btn" data-layer="wind"><img src="images/icons/wind_speed.png" alt="" class="measure-icon measure-icon-xs" /> Wind</button>
-        </div>
         <div class="map-container" id="map-container">
           <div class="map-placeholder">
             <div class="map-placeholder-icon">🗺️</div>
-            <h3>Interactive Weather Map</h3>
-            <p>Connect a mapping library (OpenLayers, Leaflet) or a weather tile API to visualize real-time data layers.
-              Your IoT station is pinned below.</p>
-            <span class="badge badge-iot" style="margin-top:8px">Integration Ready</span>
+            <h3>Coming Soon</h3>
+            <p>Interactive weather map and live radar layers are coming soon. Your IoT station details are shown below.</p>
+            <span class="badge badge-info" style="margin-top:8px">Coming Soon</span>
           </div>
         </div>
         <!-- Station info -->
         <div class="station-info-card" id="map-station-info">
           <div class="sic-icon">📡</div>
           <div class="sic-body">
-            <div class="sic-name">WeatherIQ Station Alpha</div>
-            <div class="sic-loc" id="map-station-loc">Murshidabad, West Bengal — 24.1768°N 88.2712°E</div>
+            <div class="sic-name" id="map-station-name">WeatherIQ Station Alpha</div>
+            <div class="sic-loc" id="map-station-loc">Barrackpore, West Bengal — 22.7383°N 88.4797°E</div>
             <div class="sic-readings" id="map-station-readings"></div>
           </div>
         </div>
@@ -684,125 +669,11 @@
       </div><!-- /page-analytics -->
 
       <!-- ════════════════════════════════════════════════════════
-         PAGE: AI PREDICTION
+         PAGE: AI PREDICTION & 7-DAY FORECAST
     ════════════════════════════════════════════════════════════ -->
-      <div class="page" id="page-ai" role="region" aria-label="AI weather prediction">
+      <div class="page" id="page-forecast" role="region" aria-label="AI prediction and 7-day forecast">
         <div class="page-header">
-          <h1>AI Weather Prediction</h1>
-          <span class="badge badge-ai">⬡ AI PREDICTED</span>
-        </div>
-        <div id="ai-full-content"></div>
-      </div>
-
-      <!-- ════════════════════════════════════════════════════════
-         PAGE: AI LAB
-    ════════════════════════════════════════════════════════════ -->
-      <div class="page" id="page-ailab" role="region" aria-label="AI Lab">
-        <div class="page-header">
-          <h1>AI Lab</h1>
-          <span class="badge badge-ai">⬡ AI MODEL</span>
-        </div>
-
-        <!-- AI Lab Tabs -->
-        <div class="ai-lab-tabs" id="ai-lab-tabs">
-          <button class="ai-lab-tab active" data-tab="performance">📊 Model Performance</button>
-          <button class="ai-lab-tab" data-tab="vs-actual">🎯 AI vs Actual</button>
-          <button class="ai-lab-tab" data-tab="xai">🔍 Why This Prediction?</button>
-          <button class="ai-lab-tab" data-tab="compare">⚖️ Model Comparison</button>
-          <button class="ai-lab-tab" data-tab="local-vs-ext">📍 Local vs External</button>
-        </div>
-
-        <!-- Tab: Model Performance -->
-        <div class="ai-lab-panel active" id="ailab-panel-performance">
-          <div class="card" style="margin-bottom:16px">
-            <div class="section-header" style="margin-bottom:14px">
-              <h3>Current Model</h3>
-              <span class="model-status-badge healthy" id="model-status-badge">● Healthy</span>
-            </div>
-            <div class="model-info-grid" id="model-info-grid">
-              <div class="skeleton skel-block" style="height:80px"></div>
-            </div>
-          </div>
-          <div class="card">
-            <div class="section-header" style="margin-bottom:14px">
-              <h3>Metrics</h3>
-            </div>
-            <div id="model-metrics-content">
-              <div class="skeleton skel-block" style="height:160px"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Tab: AI vs Actual -->
-        <div class="ai-lab-panel" id="ailab-panel-vs-actual">
-          <div class="card" style="margin-bottom:16px">
-            <div class="section-header" style="margin-bottom:14px">
-              <h3>Accuracy Overview</h3>
-            </div>
-            <div id="ai-vs-actual-summary">
-              <div class="skeleton skel-block" style="height:80px"></div>
-            </div>
-          </div>
-          <div class="card">
-            <div class="section-header" style="margin-bottom:12px">
-              <h3>Last 8 Hours — Predicted vs Actual</h3>
-            </div>
-            <div id="ai-vs-actual-chart" style="margin-bottom:14px">
-              <div class="skeleton skel-block" style="height:130px"></div>
-            </div>
-            <div id="ai-vs-actual-table-wrap">
-              <div class="skeleton skel-block" style="height:200px"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Tab: Why This Prediction? (XAI) -->
-        <div class="ai-lab-panel" id="ailab-panel-xai">
-          <div class="card">
-            <div class="section-header" style="margin-bottom:14px">
-              <h3>Prediction Explainability</h3>
-              <span class="badge badge-ai">⬡ XAI</span>
-            </div>
-            <div id="xai-content">
-              <div class="skeleton skel-block" style="height:200px"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Tab: Model Comparison -->
-        <div class="ai-lab-panel" id="ailab-panel-compare">
-          <div class="card">
-            <div class="section-header" style="margin-bottom:14px">
-              <h3>Model Comparison</h3>
-            </div>
-            <div id="model-compare-content">
-              <div class="skeleton skel-block" style="height:160px"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Tab: Local vs External -->
-        <div class="ai-lab-panel" id="ailab-panel-local-vs-ext">
-          <div class="card">
-            <div class="section-header" style="margin-bottom:14px">
-              <h3>Local IoT vs External Weather Service</h3>
-              <span class="badge badge-iot">● IoT</span>
-              <span class="badge badge-ext" style="margin-left:4px">↗ EXT</span>
-            </div>
-            <div id="local-vs-ext-content">
-              <div class="skeleton skel-block" style="height:200px"></div>
-            </div>
-          </div>
-        </div>
-
-      </div><!-- /page-ailab -->
-
-      <!-- ════════════════════════════════════════════════════════
-         PAGE: FORECAST
-    ════════════════════════════════════════════════════════════ -->
-      <div class="page" id="page-forecast" role="region" aria-label="7-day forecast">
-        <div class="page-header">
-          <h1>7-Day Forecast</h1>
+          <h1>AI Prediction &amp; 7-Day Forecast</h1>
           <span class="badge badge-ai">⬡ AI PREDICTED</span>
         </div>
         <div id="forecast-full-content"></div>
@@ -963,14 +834,14 @@
   <!-- ═══════════════════════════════════════════════════════════
      SCRIPTS
 ════════════════════════════════════════════════════════════════ -->
-  <script src="js/lucide.js?v=2.7"></script>
-  <script src="js/mock-data.js?v=2.7"></script>
-  <script src="js/charts.js?v=2.7"></script>
-  <script src="js/api.js?v=2.7"></script>
-  <script src="js/features/notifications.js?v=2.7"></script>
-  <script src="js/features/export.js?v=2.7"></script>
-  <script src="js/features/pwa.js?v=2.7"></script>
-  <script src="js/app.js?v=2.7"></script>
+  <script src="js/lucide.js?v=3.1"></script>
+  <script src="js/mock-data.js?v=3.1"></script>
+  <script src="js/charts.js?v=3.1"></script>
+  <script src="js/api.js?v=3.1"></script>
+  <script src="js/features/notifications.js?v=3.1"></script>
+  <script src="js/features/export.js?v=3.1"></script>
+  <script src="js/features/pwa.js?v=3.1"></script>
+  <script src="js/app.js?v=3.1"></script>
 
 </body>
 

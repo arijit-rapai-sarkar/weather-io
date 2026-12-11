@@ -236,7 +236,7 @@ const API = (() => {
           lng,
           city:    devLoc.city || 'Live IoT Station',
           state:   devLoc.state || 'West Bengal',
-          country: 'India',
+          country: devLoc.country || (devLoc.city && devLoc.city !== 'Barrackpore' ? 'Custom GPS' : 'India'),
         },
         current:         currentObj,
         history,
