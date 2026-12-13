@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description"
     content="WeatherIQ — AI-powered weather intelligence platform with real-time IoT sensors, machine learning predictions, anomaly detection, and smart alerts. Monitor temperature, humidity, AQI, UV, wind, and more." />
-  <meta name="theme-color" content="#120D23" />
+  <meta name="theme-color" content="#141416" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="WeatherIQ" />
   <meta property="og:title" content="WeatherIQ — AI + IoT Weather Intelligence" />
   <meta property="og:description" content="Local weather intelligence with real-time IoT sensors and AI predictions." />
@@ -23,12 +23,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Quicksand:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap"
     rel="stylesheet">
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/style.css?v=3.1" />
-  <link rel="stylesheet" href="css/animations.css?v=3.1" />
+  <link rel="stylesheet" href="css/style.css?v=4.1" />
+  <link rel="stylesheet" href="css/animations.css?v=4.1" />
 </head>
 
 <body>
@@ -56,29 +56,33 @@
 ════════════════════════════════════════════════════════════════ -->
   <aside class="sidebar icon-only" id="sidebar" aria-label="Main navigation">
     <div class="sidebar-brand">
-      <div class="brand-icon" aria-hidden="true">
-        <i data-lucide="sun"></i>
-      </div>
+      <button type="button" class="sidebar-avatar" id="profile-avatar" onclick="navigateTo('settings')" title="Station Profile & Settings" aria-label="User profile and settings">
+        <span>U</span>
+      </button>
     </div>
 
     <nav class="sidebar-nav" aria-label="Sidebar navigation">
       <a href="#" class="nav-item active" data-page="dashboard" id="nav-dashboard" title="Dashboard" aria-label="Dashboard">
-        <i data-lucide="layout-dashboard"></i>
+        <i data-lucide="home"></i>
+      </a>
+      <a href="#" class="nav-item" data-page="map" id="nav-map" title="Weather Map" aria-label="Weather Map">
+        <i data-lucide="map-pin"></i>
       </a>
       <a href="#" class="nav-item" data-page="sensors" id="nav-sensors" title="Live Sensors" aria-label="Live Sensors">
-        <i data-lucide="activity"></i>
+        <i data-lucide="compass"></i>
       </a>
+      <a href="#" class="nav-item" data-page="analytics" id="nav-analytics" title="Historical Analytics" aria-label="Historical Analytics">
+        <i data-lucide="bar-chart-2"></i>
+      </a>
+      <a href="#" class="nav-item" data-page="settings" id="nav-settings" title="Settings" aria-label="Settings">
+        <i data-lucide="settings"></i>
+      </a>
+      <div class="sidebar-divider" aria-hidden="true"></div>
       <a href="#" class="nav-item" data-page="forecast" id="nav-forecast" title="AI & 7-Day Forecast" aria-label="AI & 7-Day Forecast">
         <i data-lucide="calendar-days"></i>
       </a>
       <a href="#" class="nav-item" data-page="intelligence" id="nav-intelligence" title="Weather Intelligence" aria-label="Weather Intelligence">
         <i data-lucide="shield-check"></i>
-      </a>
-      <a href="#" class="nav-item" data-page="analytics" id="nav-analytics" title="Historical Analytics" aria-label="Historical Analytics">
-        <i data-lucide="bar-chart-2"></i>
-      </a>
-      <a href="#" class="nav-item" data-page="map" id="nav-map" title="Weather Map" aria-label="Weather Map">
-        <i data-lucide="map"></i>
       </a>
       <a href="#" class="nav-item" data-page="search" id="nav-search" title="Search Location" aria-label="Search Location">
         <i data-lucide="search"></i>
@@ -86,10 +90,15 @@
       <a href="#" class="nav-item" data-page="saved" id="nav-saved" title="Saved Locations" aria-label="Saved Locations">
         <i data-lucide="bookmark"></i>
       </a>
-      <a href="#" class="nav-item" data-page="settings" id="nav-settings" title="Settings" aria-label="Settings">
-        <i data-lucide="settings"></i>
-      </a>
     </nav>
+
+    <div class="sidebar-footer">
+      <button type="button" class="sidebar-sync-btn" id="sidebar-sync-btn" title="Refresh live telemetry" aria-label="Refresh telemetry">
+        <i data-lucide="refresh-cw"></i>
+        <span class="sync-label">Updated</span>
+        <span class="sync-time" id="sidebar-sync-time">Just now</span>
+      </button>
+    </div>
   </aside>
 
   <!-- ═══════════════════════════════════════════════════════════
@@ -128,38 +137,55 @@
         <button class="icon-btn sidebar-toggle-btn" id="sidebar-toggle" aria-label="Open navigation menu" aria-expanded="false">
           <i data-lucide="menu"></i>
         </button>
-        <div style="display: flex; flex-direction: column; justify-content: center;">
-          <span style="font-size: 0.875rem; color: var(--text-2); font-weight: 500;">Hello,</span>
-          <span style="font-size: 1.25rem; font-weight: 700; color: var(--text-1);">User</span>
-        </div>
-      </div>
 
-      <div class="topbar-center">
-        <div class="search-bar" id="topbar-search-bar" role="search">
-          <i data-lucide="search" aria-hidden="true"></i>
-          <input type="text" id="topbar-search-input" placeholder="Search city or location…" autocomplete="off"
-            aria-label="Search city or location" aria-controls="topbar-search-dropdown" aria-autocomplete="list" />
-          <div class="search-dropdown" id="topbar-search-dropdown" role="listbox" aria-label="Search suggestions"></div>
+        <div class="topbar-location-block" id="location-header">
+          <div class="topbar-loc-pin" aria-hidden="true">
+            <i data-lucide="map-pin"></i>
+          </div>
+          <div class="topbar-loc-meta">
+            <div class="topbar-loc-title">
+              <span class="location-city" id="location-city">—</span><span class="location-detail" id="location-detail"></span>
+              <button class="location-refresh" id="location-refresh" title="Refresh location" aria-label="Refresh location">
+                <i data-lucide="refresh-cw"></i>
+              </button>
+            </div>
+            <div class="topbar-date-sub" id="topbar-date">—</div>
+          </div>
+        </div>
+
+        <div class="iot-status-bar" id="iot-status-bar" aria-live="polite">
+          <span class="iot-dot" id="iot-dot"></span>
+          <span class="iot-status-text" id="iot-status-text">Connecting…</span>
+          <span class="iot-update-time" id="iot-update-time"></span>
         </div>
       </div>
 
       <div class="topbar-right">
-        <!-- Last updated -->
+        <div class="search-bar topbar-search-pill" id="topbar-search-bar" role="search">
+          <button type="button" class="topbar-search-trigger" id="topbar-search-trigger" aria-label="Search location">
+            <i data-lucide="search" aria-hidden="true"></i>
+          </button>
+          <input type="text" id="topbar-search-input" placeholder="Search city…" autocomplete="off"
+            aria-label="Search city or location" aria-controls="topbar-search-dropdown" aria-autocomplete="list" />
+          <div class="search-dropdown" id="topbar-search-dropdown" role="listbox" aria-label="Search suggestions"></div>
+        </div>
+
         <div class="last-updated-chip live" id="last-updated-chip" style="display:none">
           <span class="live-dot"></span>
           <span id="last-updated-text">Just now</span>
         </div>
 
-        <button class="icon-btn" id="theme-toggle" title="Toggle dark mode" aria-label="Toggle dark mode">
-          <i data-lucide="moon" id="theme-icon"></i>
+        <button class="icon-btn" id="theme-toggle" title="Toggle theme" aria-label="Toggle theme">
+          <i data-lucide="sun" id="theme-icon"></i>
         </button>
-        <button class="icon-btn notification-btn" id="notification-btn" aria-label="Notifications"
-          style="position:relative">
+        <button class="icon-btn notification-btn" id="notification-btn" aria-label="Notifications" style="position:relative">
           <i data-lucide="bell"></i>
           <span class="notif-dot" id="notif-dot" aria-hidden="true"></span>
           <span class="notif-unread-badge" id="notif-unread-badge" style="display:none"></span>
         </button>
-        <div class="profile-avatar" id="profile-avatar" role="button" tabindex="0" aria-label="User profile">U</div>
+        <button type="button" class="btn-download-app" id="topbar-download-btn">
+          <span>Download App</span>
+        </button>
       </div>
     </header>
 
@@ -167,7 +193,7 @@
     <main class="page-content" id="page-content" role="main">
 
       <!-- ════════════════════════════════════════════════════════
-         PAGE: DASHBOARD
+         PAGE: DASHBOARD (Matte Charcoal Bento Grid)
     ════════════════════════════════════════════════════════════ -->
       <div class="page active" id="page-dashboard" role="region" aria-label="Dashboard">
 
@@ -181,315 +207,181 @@
           <span class="reconnecting-label" id="reconnecting-label">Offline</span>
         </div>
 
-        <!-- Location + IoT status -->
-        <div class="location-header" id="location-header">
-          <div class="location-info">
-            <i data-lucide="map-pin" aria-hidden="true"></i>
-            <div>
-              <span class="location-city" id="location-city">—</span>
-              <span class="location-detail" id="location-detail"></span>
+        <div class="bento-grid">
+
+          <!-- LEFT MAIN COLUMN -->
+          <div class="bento-main">
+
+            <!-- 1. Hero Sky Banner Card -->
+            <div class="card bento-hero-card" id="current-weather-card">
+              <div class="bento-hero-left">
+                <div class="bento-hero-temp"><span id="cw-temp">--</span>°</div>
+                <div class="bento-hero-cond" id="cw-condition">Connecting...</div>
+                <div class="bento-hero-sub" id="cw-subcondition">with live station telemetry</div>
+                <div class="bento-hero-hl">
+                  <span class="hl-chip"><span>H</span> <strong id="cw-high">--°</strong></span>
+                  <span class="hl-chip"><span>L</span> <strong id="cw-low">--°</strong></span>
+                  <span class="hl-chip"><span>AQI</span> <strong id="aqi-val">--</strong></span>
+                </div>
+              </div>
+              <div class="bento-hero-right">
+                <div class="bento-hero-blurb" id="hero-ai-blurb" role="button" tabindex="0" onclick="navigateTo('forecast')" title="View AI prediction & 7-day forecast">
+                  With real-time sensor telemetry and local ML forecasting, we provide reliable weather insights for your station.
+                </div>
+              </div>
             </div>
-            <button class="location-refresh" id="location-refresh" title="Refresh location"
-              aria-label="Refresh location">
-              <i data-lucide="refresh-cw"></i>
-            </button>
-          </div>
-          <div class="iot-status-bar" id="iot-status-bar" aria-live="polite">
-            <span class="iot-dot" id="iot-dot"></span>
-            <span class="iot-status-text" id="iot-status-text">Connecting…</span>
-            <span class="iot-update-time" id="iot-update-time"></span>
-          </div>
-        </div>
 
-        <!-- Dashboard Grid Layout -->
-        <div class="dashboard-layout">
+            <!-- 2. 8-Slot Hourly Timeline Strip -->
+            <div class="card bento-strip-card" id="bento-hourly-card">
+              <div class="bento-hourly-row" id="bento-hourly-row" role="list" aria-label="Hourly weather forecast">
+                <div class="skeleton skel-block" style="height:108px;grid-column:1 / -1;"></div>
+              </div>
+            </div>
 
-          <!-- MAIN DASHBOARD CONTENT -->
-          <div class="dashboard-main">
+            <!-- 3. 7-Day Daily Forecast Strip -->
+            <div class="card bento-strip-card" id="bento-daily-card">
+              <div class="bento-daily-row" id="bento-daily-row" role="list" aria-label="7-day weather forecast">
+                <div class="skeleton skel-block" style="height:132px;grid-column:1 / -1;"></div>
+              </div>
+            </div>
 
-            <!-- Hero Cards (Weather & Air Quality) -->
-            <div class="weather-hero-row">
+          </div><!-- /bento-main -->
 
-              <!-- Weather Card (Sunset BG) -->
-              <div class="card weather-hero-card bg-sunset" id="current-weather-card">
-                <div class="wh-top">
-                  <div class="wh-title">
-                    <i data-lucide="cloud-sun"></i>
-                    <span>Weather<br><small>What's the weather.</small></span>
-                  </div>
+          <!-- RIGHT RAIL COLUMN -->
+          <aside class="bento-aside">
+
+            <!-- 1. Live Conditions Card (with Sun & Moon tab switch) -->
+            <div class="card bento-side-card" id="live-conditions-card">
+              <div class="bento-card-hd">
+                <div class="bento-hd-tabs" role="tablist" aria-label="Live metrics view">
+                  <button type="button" class="bento-tab active" data-lc-tab="conditions" role="tab" aria-selected="true">Live Conditions</button>
+                  <button type="button" class="bento-tab" data-lc-tab="celestial" role="tab" aria-selected="false">Sun &amp; Moon</button>
                 </div>
-                <div class="wh-middle">
-                  <div class="wh-temp"><span id="cw-temp">--</span>°C</div>
-                  <div class="wh-badge" id="cw-badge">Live Sensor</div>
-                  <div class="wh-condition" id="cw-condition">Connecting...</div>
+                <button type="button" class="bento-chevron-btn" onclick="navigateTo('sensors')" title="View all live sensors" aria-label="View live sensors">
+                  <i data-lucide="chevron-right"></i>
+                </button>
+              </div>
+
+              <!-- Panel A: Live Conditions Curve & 3 Stats -->
+              <div class="bento-lc-panel active" id="lc-panel-conditions">
+                <div class="lc-trend-row">
+                  <span class="lc-delta-pill" id="lc-trend-pill">↑ 0.0%</span>
+                  <span class="lc-status-pill" id="lc-status-badge">Normal</span>
                 </div>
-                <div class="wh-bottom" style="flex-wrap: wrap; gap: 8px;">
-                  <div class="wh-chip dark">
-                    <span>Pressure</span>
-                    <strong id="cw-pressure">-- hPa</strong>
-                  </div>
-                  <div class="wh-chip white">
+                <div class="lc-curve-wrap" id="lc-curve-chart">
+                  <div class="skeleton skel-block" style="height:92px;"></div>
+                </div>
+                <div class="lc-stats-row">
+                  <div class="lc-stat-item">
+                    <div class="lc-stat-top">
+                      <i data-lucide="droplets"></i>
+                      <strong id="cw-humidity">--%</strong>
+                    </div>
                     <span>Humidity</span>
-                    <strong id="cw-humidity">--%</strong>
                   </div>
-                  <div class="wh-chip green">
-                    <span>Rain</span>
-                    <strong id="cw-rain">No Rain</strong>
-                  </div>
-                  <div class="wh-chip dark">
-                    <span>Sunlight</span>
-                    <strong id="cw-sunlight">Dark</strong>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Air Quality Card (Sky BG) -->
-              <div class="card aqi-hero-card bg-sky" id="aqi-card">
-                <div class="wh-top">
-                  <div class="wh-title">
-                    <i data-lucide="wind"></i>
-                    <span>Air Quality<br><small>Main pollutant : PM 2.5</small></span>
-                  </div>
-                </div>
-                <div class="wh-middle">
-                  <div class="wh-temp" id="aqi-val" style="font-size:3rem">--</div>
-                  <div class="wh-badge aqi-badge">AQI</div>
-                  <div class="wh-condition" id="aqi-label">Good</div>
-                </div>
-                <div class="wh-bottom" style="margin-top:auto;">
-                  <div class="aqi-bar-container">
-                    <div class="aqi-labels">
-                      <span>Good</span>
-                      <span>Moderate</span>
-                      <span>Hazardous</span>
-                    </div>
-                    <div class="aqi-bar-track">
-                      <div class="aqi-bar-fill" id="aqi-bar-fill" style="width: 20%;"></div>
-                      <div class="aqi-bar-thumb" id="aqi-bar-thumb" style="left: 20%;">Good</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-            </div><!-- /weather-hero-row -->
-
-            <!-- Bottom Cards (Temp Chart & Tomorrow) -->
-            <div class="dashboard-bottom-row">
-
-              <!-- Temperature Chart Card -->
-              <div class="card temp-chart-card">
-                <div class="card-header-flex">
-                  <h3>How's the<br>temperature today?</h3>
-                  <div class="chart-filters">
-                    <button class="icon-btn active" data-metric="temperature" onclick="setChartMetric('temperature')" title="Temperature">
-                      <i data-lucide="thermometer"></i>
-                    </button>
-                    <button class="icon-btn" data-metric="rain" onclick="setChartMetric('rain')" title="Rainfall">
-                      <i data-lucide="umbrella"></i>
-                    </button>
-                    <button class="icon-btn" data-metric="wind" onclick="setChartMetric('wind')" title="Wind Speed">
+                  <div class="lc-stat-item">
+                    <div class="lc-stat-top">
                       <i data-lucide="wind"></i>
-                    </button>
-                  </div>
-                </div>
-                <div class="chart-mockup" id="main-temp-chart-container" style="margin-top:16px;min-height:150px;">
-                  <!-- Spline chart rendered via Charts.areaChart -->
-                  <div class="skeleton skel-block"
-                    style="height:150px;width:100%;background:var(--surface-3);border-radius:12px;"></div>
-                </div>
-              </div>
-
-              <!-- Tomorrow Card (Rain BG) -->
-              <div class="card tomorrow-card bg-rain" id="tomorrow-card">
-                <div class="wh-top">
-                  <span style="font-size:0.875rem">Tomorrow</span>
-                  <h3 style="font-size:1.5rem;font-weight:700">Local Forecast</h3>
-                </div>
-                <div class="wh-middle" style="margin-top:auto; padding-bottom:10px;">
-                  <div class="wh-temp" style="color:var(--text-1);">20°C</div>
-                  <div class="wh-condition" style="color:var(--text-1);">Rainy</div>
-                </div>
-              </div>
-
-            </div><!-- /dashboard-bottom-row -->
-
-          </div><!-- /dashboard-main -->
-
-          <!-- RIGHT SIDEBAR (Sun, UVI, Forecast) -->
-          <aside class="dashboard-right">
-
-            <!-- Sun & Moon Position Widget -->
-            <div class="right-widget" id="sun-moon-widget"
-              style="padding: 24px; border-radius: 24px; background: var(--surface); display: flex; flex-direction: column; gap: 16px;">
-              <div>
-                <h3 style="font-size: 1.25rem; font-weight: 600; color: var(--text-1); margin-bottom: 4px;">Sun & Moon
-                  Position</h3>
-                <span id="sun-moon-updated" style="font-size: 0.85rem; color: var(--text-3);">Calculating…</span>
-              </div>
-
-              <!-- Sun Card -->
-              <div id="sun-position-card"
-                style="background: radial-gradient(circle at 10% 10%, rgba(255,167,38,0.15) 0%, rgba(0,0,0,0) 60%), var(--surface-2); border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 16px; position: relative; overflow: hidden;">
-                <!-- Header -->
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <div
-                    style="display: flex; align-items: center; gap: 8px; color: var(--text-1); font-weight: 500; font-size: 1.1rem;">
-                    Sun
-                  </div>
-                  <div id="sun-horizon-badge"
-                    style="background: rgba(255, 167, 38, 0.15); color: #FFA726; padding: 4px 10px; border-radius: 99px; font-size: 0.75rem; font-weight: 600; display: flex; align-items: center; gap: 6px;">
-                    Above Horizon
-                  </div>
-                </div>
-
-                <!-- Content -->
-                <div style="display: flex; justify-content: space-between; align-items: flex-end;">
-                  <!-- Data -->
-                  <div style="display: flex; gap: 24px;">
-                    <div>
-                      <div style="font-size: 0.75rem; color: var(--text-3); margin-bottom: 4px;">Azimuth</div>
-                      <div id="sun-azimuth" style="font-size: 1.5rem; font-weight: 600; color: var(--text-1); line-height: 1;">—°</div>
-                      <div id="sun-direction" style="font-size: 0.75rem; color: var(--text-3); margin-top: 4px;">—</div>
+                      <strong id="cw-wind">-- km/h</strong>
                     </div>
-                    <div>
-                      <div style="font-size: 0.75rem; color: var(--text-3); margin-bottom: 4px;">Elevation</div>
-                      <div id="sun-elevation" style="font-size: 1.5rem; font-weight: 600; color: var(--text-1); line-height: 1;">—°</div>
-                    </div>
+                    <span>Wind</span>
                   </div>
-
-                  <!-- Arc Graph -->
-                  <div style="position: relative; width: 100px; height: 50px;">
-                    <svg viewBox="0 0 100 50" width="100%" height="100%" style="overflow: visible;">
-                      <path d="M 5 45 A 45 45 0 0 1 95 45" fill="none" stroke="var(--text-3)" stroke-width="1.5"
-                        stroke-dasharray="3 3" opacity="0.4" />
-                      <line x1="0" y1="45" x2="100" y2="45" stroke="var(--text-3)" stroke-width="1" opacity="0.4" />
-                      <!-- Sun Dot & Glow -->
-                      <circle id="sun-arc-glow" cx="50" cy="10" r="6" fill="rgba(255,167,38,0.3)" filter="blur(3px)" />
-                      <circle id="sun-arc-dot" cx="50" cy="10" r="3" fill="#FFA726" />
-
-                      <!-- Dots on baseline -->
-                      <circle cx="5" cy="45" r="1.5" fill="var(--text-3)" />
-                      <circle cx="50" cy="45" r="1.5" fill="var(--text-3)" />
-                      <circle cx="95" cy="45" r="1.5" fill="var(--text-3)" />
-                    </svg>
-                    <div
-                      style="position: absolute; bottom: -18px; left: -2px; right: -2px; display: flex; justify-content: space-between; font-size: 0.6rem; color: var(--text-3); font-weight: 500;">
-                      <span>E</span><span>S</span><span>W</span>
+                  <div class="lc-stat-item">
+                    <div class="lc-stat-top">
+                      <i data-lucide="gauge"></i>
+                      <strong id="cw-pressure">-- kPa</strong>
                     </div>
+                    <span>Pressure</span>
                   </div>
                 </div>
               </div>
 
-              <!-- Moon Card -->
-              <div id="moon-position-card"
-                style="background: radial-gradient(circle at 10% 10%, rgba(144,202,249,0.15) 0%, rgba(0,0,0,0) 60%), var(--surface-2); border-radius: 20px; padding: 20px; display: none; flex-direction: column; gap: 16px; position: relative; overflow: hidden; margin-bottom: 8px;">
-                <!-- Header -->
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <div
-                    style="display: flex; align-items: center; gap: 8px; color: var(--text-1); font-weight: 500; font-size: 1.1rem;">
-                    Moon
-                  </div>
-                  <div id="moon-horizon-badge"
-                    style="background: rgba(144, 202, 249, 0.15); color: #90CAF9; padding: 4px 10px; border-radius: 99px; font-size: 0.75rem; font-weight: 600; display: flex; align-items: center; gap: 6px;">
-                    Above Horizon
-                  </div>
-                </div>
-
-                <!-- Content -->
-                <div style="display: flex; justify-content: space-between; align-items: flex-end;">
-                  <!-- Data -->
-                  <div style="display: flex; gap: 24px;">
-                    <div>
-                      <div style="font-size: 0.75rem; color: var(--text-3); margin-bottom: 4px;">Azimuth</div>
-                      <div id="moon-azimuth" style="font-size: 1.5rem; font-weight: 600; color: var(--text-1); line-height: 1;">—°</div>
-                      <div id="moon-direction" style="font-size: 0.75rem; color: var(--text-3); margin-top: 4px;">—</div>
+              <!-- Panel B: Compact Sun & Moon Position (preserves all orbital DOM IDs) -->
+              <div class="bento-lc-panel" id="lc-panel-celestial">
+                <div id="sun-moon-widget" class="bento-celestial-wrap">
+                  <div id="sun-moon-updated" class="celestial-updated-lbl">Calculating…</div>
+                  <div id="sun-position-card" class="celestial-mini-card sun-tone">
+                    <div class="cm-row-top">
+                      <span class="cm-title"><i data-lucide="sun"></i> Sun</span>
+                      <span id="sun-horizon-badge" class="cm-badge amber">Above Horizon</span>
                     </div>
-                    <div>
-                      <div style="font-size: 0.75rem; color: var(--text-3); margin-bottom: 4px;">Elevation</div>
-                      <div id="moon-elevation" style="font-size: 1.5rem; font-weight: 600; color: var(--text-1); line-height: 1;">—°</div>
+                    <div class="cm-row-body">
+                      <div class="cm-metrics">
+                        <div><small>Azimuth</small><div id="sun-azimuth" class="cm-val">—°</div><small id="sun-direction">—</small></div>
+                        <div><small>Elevation</small><div id="sun-elevation" class="cm-val">—°</div></div>
+                      </div>
+                      <div class="cm-arc">
+                        <svg viewBox="0 0 100 50" width="90" height="45" style="overflow:visible">
+                          <path d="M 5 45 A 45 45 0 0 1 95 45" fill="none" stroke="var(--text-3)" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.4" />
+                          <line x1="0" y1="45" x2="100" y2="45" stroke="var(--text-3)" stroke-width="1" opacity="0.4" />
+                          <circle id="sun-arc-glow" cx="50" cy="10" r="6" fill="rgba(245,158,11,0.3)" />
+                          <circle id="sun-arc-dot" cx="50" cy="10" r="3" fill="#F59E0B" />
+                        </svg>
+                      </div>
                     </div>
                   </div>
-
-                  <!-- Arc Graph -->
-                  <div style="position: relative; width: 100px; height: 50px;">
-                    <svg viewBox="0 0 100 50" width="100%" height="100%" style="overflow: visible;">
-                      <path d="M 5 45 A 45 45 0 0 1 95 45" fill="none" stroke="var(--text-3)" stroke-width="1.5"
-                        stroke-dasharray="3 3" opacity="0.4" />
-                      <line x1="0" y1="45" x2="100" y2="45" stroke="var(--text-3)" stroke-width="1" opacity="0.4" />
-                      <!-- Moon Dot & Glow -->
-                      <circle id="moon-arc-glow" cx="50" cy="10" r="6" fill="rgba(144,202,249,0.3)" filter="blur(3px)" />
-                      <circle id="moon-arc-dot" cx="50" cy="10" r="3" fill="#90CAF9" />
-
-                      <!-- Dots on baseline -->
-                      <circle cx="5" cy="45" r="1.5" fill="var(--text-3)" />
-                      <circle cx="50" cy="45" r="1.5" fill="var(--text-3)" />
-                      <circle cx="95" cy="45" r="1.5" fill="var(--text-3)" />
-                    </svg>
-                    <div
-                      style="position: absolute; bottom: -18px; left: -2px; right: -2px; display: flex; justify-content: space-between; font-size: 0.6rem; color: var(--text-3); font-weight: 500;">
-                      <span>E</span><span>S</span><span>W</span>
+                  <div id="moon-position-card" class="celestial-mini-card moon-tone" style="display:none;">
+                    <div class="cm-row-top">
+                      <span class="cm-title"><i data-lucide="moon"></i> Moon</span>
+                      <span id="moon-horizon-badge" class="cm-badge blue">Above Horizon</span>
+                    </div>
+                    <div class="cm-row-body">
+                      <div class="cm-metrics">
+                        <div><small>Azimuth</small><div id="moon-azimuth" class="cm-val">—°</div><small id="moon-direction">—</small></div>
+                        <div><small>Elevation</small><div id="moon-elevation" class="cm-val">—°</div></div>
+                      </div>
+                      <div class="cm-arc">
+                        <svg viewBox="0 0 100 50" width="90" height="45" style="overflow:visible">
+                          <path d="M 5 45 A 45 45 0 0 1 95 45" fill="none" stroke="var(--text-3)" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.4" />
+                          <line x1="0" y1="45" x2="100" y2="45" stroke="var(--text-3)" stroke-width="1" opacity="0.4" />
+                          <circle id="moon-arc-glow" cx="50" cy="10" r="6" fill="rgba(144,202,249,0.3)" />
+                          <circle id="moon-arc-dot" cx="50" cy="10" r="3" fill="#90CAF9" />
+                        </svg>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </div>
-
-              <button onclick="showCelestialDetails()"
-                style="width: 100%; padding: 14px; border-radius: 99px; border: none; background: var(--primary-light); color: var(--primary); font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s; display: flex; justify-content: center; align-items: center; gap: 8px;"
-                onmouseover="this.style.opacity=0.8" onmouseout="this.style.opacity=1">
-                More celestial details <i data-lucide="arrow-right" style="width: 18px; height: 18px;"></i>
-              </button>
-            </div>
-
-            <!-- UVI Card -->
-            <div class="card uvi-card" style="padding:18px;">
-              <div style="display:flex;align-items:center;gap:14px;">
-                <div class="uvi-icon-bubble" style="width:44px;height:44px;border-radius:12px;background:rgba(245,158,11,0.15);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                  <i data-lucide="sun" style="width:24px;height:24px;color:#F59E0B;"></i>
-                </div>
-                <div style="flex:1;">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <span style="font-size:1.25rem;font-weight:700;" id="uvi-val">0 UVI</span>
-                    <span class="badge" id="uvi-badge" style="background:#10B981;color:white;font-weight:600;">Low</span>
-                  </div>
-                  <div style="font-size:0.75rem;color:var(--text-3);margin-top:3px;" id="uvi-desc">Low risk of UV exposure</div>
+                  <button type="button" class="bento-celestial-more" onclick="showCelestialDetails()">
+                    More celestial details <i data-lucide="arrow-right"></i>
+                  </button>
                 </div>
               </div>
             </div>
 
-            <!-- Weather Prediction (5-day) -->
-            <div class="right-widget prediction-widget" style="margin-top:24px;">
-              <h3 style="margin-bottom:16px;">Weather Prediction</h3>
+            <!-- 2. Recently Searched Card -->
+            <div class="card bento-side-card" id="recently-searched-card">
+              <div class="bento-card-hd">
+                <h3>Recently Searched</h3>
+                <button type="button" class="bento-link-btn" onclick="navigateTo('search')">See All <i data-lucide="chevron-right"></i></button>
+              </div>
+              <div class="recent-search-list" id="recent-search-list">
+                <div class="skeleton skel-block" style="height:124px;"></div>
+              </div>
+            </div>
 
-              <div class="prediction-list" id="prediction-list">
-                <div class="prediction-item card">
-                  <i data-lucide="cloud" style="color:#94A3B8;width:32px;height:32px"></i>
-                  <div style="flex:1;">
-                    <div style="font-size:0.75rem;color:var(--text-3)">November 10</div>
-                    <div style="font-weight:600">Cloudy</div>
-                  </div>
-                  <div style="font-weight:600;color:var(--accent)">26° <span style="color:var(--text-3)">/ 19°</span>
-                  </div>
-                </div>
-
-                <div class="prediction-item card">
-                  <i data-lucide="sun" style="color:var(--accent);width:32px;height:32px"></i>
-                  <div style="flex:1;">
-                    <div style="font-size:0.75rem;color:var(--text-3)">November 11</div>
-                    <div style="font-weight:600">Bright</div>
-                  </div>
-                  <div style="font-weight:600;color:var(--accent)">26° <span style="color:var(--text-3)">/ 20°</span>
-                  </div>
+            <!-- 3. Wind Map Card -->
+            <div class="card bento-side-card bento-wind-card" id="wind-map-card" role="button" tabindex="0" onclick="navigateTo('map')" title="Open station map">
+              <div class="wind-map-info">
+                <div class="wind-map-title">Wind Map</div>
+                <div class="wind-map-speed" id="wind-map-speed">-- km/h</div>
+                <div class="wind-map-dir" id="wind-map-dir">Northwest</div>
+              </div>
+              <div class="wind-map-visual" aria-hidden="true">
+                <svg class="wind-flow-svg" viewBox="0 0 220 120" preserveAspectRatio="none">
+                  <path d="M-10 30 Q 45 5, 105 32 T 230 24" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+                  <path d="M-10 52 Q 60 22, 125 56 T 230 48" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+                  <path d="M-10 76 Q 75 45, 140 80 T 230 70" fill="none" stroke="rgba(255,255,255,0.13)" stroke-width="1"/>
+                  <path d="M-10 98 Q 50 70, 120 100 T 230 92" fill="none" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+                  <path d="M40 -10 Q 95 45, 75 130" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>
+                  <path d="M135 -10 Q 175 55, 155 130" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+                </svg>
+                <div class="wind-map-pin-badge">
+                  <i data-lucide="map-pin"></i>
                 </div>
               </div>
-
-              <button class="btn-primary" onclick="navigateTo('forecast')"
-                style="width:100%;margin-top:16px;border-radius:99px;padding:12px;background:var(--accent);color:white;font-weight:600;display:flex;justify-content:center;align-items:center;gap:8px;cursor:pointer;border:none;box-shadow:var(--shadow-md);">
-                <i data-lucide="calendar" style="width:18px;height:18px;"></i> AI &amp; 7-Day Forecast
-              </button>
             </div>
 
           </aside>
-        </div><!-- /dashboard-layout -->
+        </div><!-- /bento-grid -->
 
       </div><!-- /page-dashboard -->
 
@@ -834,14 +726,14 @@
   <!-- ═══════════════════════════════════════════════════════════
      SCRIPTS
 ════════════════════════════════════════════════════════════════ -->
-  <script src="js/lucide.js?v=3.1"></script>
-  <script src="js/mock-data.js?v=3.1"></script>
-  <script src="js/charts.js?v=3.1"></script>
-  <script src="js/api.js?v=3.1"></script>
-  <script src="js/features/notifications.js?v=3.1"></script>
-  <script src="js/features/export.js?v=3.1"></script>
-  <script src="js/features/pwa.js?v=3.1"></script>
-  <script src="js/app.js?v=3.1"></script>
+  <script src="js/lucide.js?v=4.0"></script>
+  <script src="js/mock-data.js?v=4.0"></script>
+  <script src="js/charts.js?v=4.0"></script>
+  <script src="js/api.js?v=4.0"></script>
+  <script src="js/features/notifications.js?v=4.0"></script>
+  <script src="js/features/export.js?v=4.0"></script>
+  <script src="js/features/pwa.js?v=4.0"></script>
+  <script src="js/app.js?v=4.0"></script>
 
 </body>
 

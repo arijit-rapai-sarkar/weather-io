@@ -94,6 +94,45 @@ const API = (() => {
     return [...records].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
   }
 
+  function degToCompassFull(deg) {
+    if (deg == null || Number.isNaN(Number(deg))) return 'Northwest';
+    const dirs = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'];
+    return dirs[Math.round((((Number(deg) % 360) + 360) % 360) / 45) % 8];
+  }
+
+  const _stationMeteoCache = { key: null, ts: 0, data: null };
+  async function getStationMeteoSupplement(lat, lng) {
+    const key = `${Number(lat).toFixed(3)},${Number(lng).toFixed(3)}`;
+    if (_stationMeteoCache.key === key && _stationMeteoCache.data && (Date.now() - _stationMeteoCache.ts < 600000)) {
+      return _stationMeteoCache.data;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=wind_speed_10m,wind_direction_10m,weather_code&hourly=temperature_2m,precipitation_probability,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto`;
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const raw = await res.json();
+      const deg = raw?.current?.wind_direction_10m;
+      const out = {
+        windSpeed: raw?.current?.wind_speed_10m != null ? Math.round(raw.current.wind_speed_10m) : null,
+        windDirectionDeg: deg != null ? Number(deg) : null,
+        windDirection: deg != null ? degToCompassFull(deg) : null,
+        highTemp: raw?.daily?.temperature_2m_max?.[0] != null ? Math.round(raw.daily.temperature_2m_max[0]) : null,
+        lowTemp: raw?.daily?.temperature_2m_min?.[0] != null ? Math.round(raw.daily.temperature_2m_min[0]) : null,
+        hourlyRaw: raw?.hourly || null,
+      };
+      _stationMeteoCache.key = key;
+      _stationMeteoCache.ts = Date.now();
+      _stationMeteoCache.data = out;
+      return out;
+    } catch {
+      clearTimeout(timer);
+      return _stationMeteoCache.data || null;
+    }
+  }
+
   function mapReadingToHistoryPoint(r) {
     const pressure = (r.pressure != null && r.pressure > 500) ? r.pressure : 1013.25;
     return {
@@ -220,6 +259,15 @@ const API = (() => {
       const lat = devLoc.lat ?? 22.7383;
       const lng = devLoc.lng ?? 88.4797;
 
+      const sup = await getStationMeteoSupplement(lat, lng);
+      if (sup) {
+        if (currentObj.windSpeed == null && sup.windSpeed != null) currentObj.windSpeed = sup.windSpeed;
+        if (currentObj.windDirection == null && sup.windDirection != null) currentObj.windDirection = sup.windDirection;
+        if (sup.windDirectionDeg != null) currentObj.windDirectionDeg = sup.windDirectionDeg;
+        if (sup.highTemp != null) currentObj.highTemp = sup.highTemp;
+        if (sup.lowTemp != null) currentObj.lowTemp = sup.lowTemp;
+      }
+
       const intel = intelRes.status === 'fulfilled' ? intelRes.value : null;
 
       return {
@@ -322,7 +370,7 @@ const API = (() => {
    */
   async function getExternalWeather(locationObj) {
     try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${locationObj.lat}&longitude=${locationObj.lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,surface_pressure,wind_speed_10m&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,weather_code,wind_speed_10m,surface_pressure&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=auto`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${locationObj.lat}&longitude=${locationObj.lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,weather_code,wind_speed_10m,surface_pressure&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=auto`;
       const res = await fetch(url);
       const data = await res.json();
 
@@ -378,6 +426,10 @@ const API = (() => {
         });
       }
 
+      const deg = c.wind_direction_10m != null ? Number(c.wind_direction_10m) : 315;
+      const dirsFull = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'];
+      const windDirFull = dirsFull[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+
       return {
         source: 'external',
         location: locationObj,
@@ -386,8 +438,9 @@ const API = (() => {
           feelsLike: Math.round(c.apparent_temperature),
           humidity: c.relative_humidity_2m,
           condition: mapCode(c.weather_code),
-          windSpeed: c.wind_speed_10m,
-          windDirection: 'N',
+          windSpeed: Math.round(c.wind_speed_10m),
+          windDirection: windDirFull,
+          windDirectionDeg: deg,
           pressure: c.surface_pressure,
           visibility: 10,
           aqi: 50,

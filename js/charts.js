@@ -362,6 +362,53 @@ const Charts = (() => {
     </svg>`;
   }
 
+  // ── Matte Bento Multi-Color Gradient Curve (Live Conditions) ─
+  function bentoConditionCurve(values, labels = [], {
+    w = 340,
+    h = 92,
+    dotColor = '#F59E0B',
+  } = {}) {
+    const clean = (Array.isArray(values) && values.length >= 2) ? values.map(Number) : [22, 23.5, 25, 24.2, 26, 25.4, 27];
+    const pad = { t: 14, r: 16, b: 14, l: 10 };
+    const cw = Math.max(20, w - pad.l - pad.r);
+    const ch = Math.max(20, h - pad.t - pad.b);
+    const lo = Math.min(...clean);
+    const hi = Math.max(...clean);
+    const rng = (hi - lo === 0) ? 2 : (hi - lo);
+
+    const pts = clean.map((v, i) => ({
+      x: pad.l + (i / (clean.length - 1)) * cw,
+      y: pad.t + (1 - (v - lo) / rng) * ch,
+      v,
+    }));
+
+    const path = smoothPath(pts);
+    const activeIdx = Math.max(0, pts.length - 2);
+    const activePt = pts[activeIdx];
+    const uid = Math.random().toString(36).slice(2, 7);
+
+    return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Live condition curve" style="display:block;overflow:visible;">
+      <defs>
+        <linearGradient id="bentoLine-${uid}" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#38BDF8"/>
+          <stop offset="48%" stop-color="#818CF8"/>
+          <stop offset="78%" stop-color="#C084FC"/>
+          <stop offset="100%" stop-color="#F59E0B"/>
+        </linearGradient>
+        <linearGradient id="bentoFill-${uid}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.16"/>
+          <stop offset="100%" stop-color="#60A5FA" stop-opacity="0.00"/>
+        </linearGradient>
+      </defs>
+      <path d="${path} L ${pts[pts.length - 1].x} ${h} L ${pts[0].x} ${h} Z" fill="url(#bentoFill-${uid})"/>
+      <path d="${path}" fill="none" stroke="url(#bentoLine-${uid})" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="${activePt.x}" cy="${activePt.y}" r="8" fill="${dotColor}" fill-opacity="0.18"/>
+      <circle cx="${activePt.x}" cy="${activePt.y}" r="4.5" fill="#1C1C1E" stroke="#F8FAFC" stroke-width="2.2">
+        <title>${labels[activeIdx] || 'Now'}: ${activePt.v}</title>
+      </circle>
+    </svg>`;
+  }
+
   // ── NEW: Mini score bar ───────────────────────────────────────
   function scoreBar(value, max = 100, { color = '#3B82F6', h = 6, w = 100 } = {}) {
     const pct = clamp(value / max, 0, 1);
@@ -377,6 +424,7 @@ const Charts = (() => {
   return {
     sparkline, rainBars, areaChart, pressureGauge, uvArc, windCompass,
     multiLineChart, scoreRing, horizontalBar, accuracyChart, scoreBar,
+    bentoConditionCurve,
   };
 })();
 

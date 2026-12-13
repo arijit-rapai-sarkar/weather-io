@@ -18,7 +18,7 @@ const _savedPrefs = loadUIPrefs();
 
 const state = {
   currentPage: 'dashboard',
-  theme: localStorage.getItem('wiq-theme') || 'light',
+  theme: localStorage.getItem('wiq-theme') || 'dark',
   autoLocation: !!_savedPrefs.autoLocation,
   autoRefresh: _savedPrefs.autoRefresh !== false,
   userLocation: _savedPrefs.userLocation || null,
@@ -26,6 +26,8 @@ const state = {
   aiPrediction: null,
   externalWeather: null,
   savedLocations: [],
+  recentSearches: [],
+  selectedBentoDay: 0,
   searchQuery: '',
   isLoading: true,
   iotPollingTimer: null,
@@ -228,7 +230,7 @@ function applyTheme(theme) {
 
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   if (themeColorMeta) {
-    themeColorMeta.setAttribute('content', nextTheme === 'dark' ? '#070B12' : '#F0F6FF');
+    themeColorMeta.setAttribute('content', nextTheme === 'dark' ? '#141416' : '#F0F6FF');
   }
 
   localStorage.setItem('wiq-theme', nextTheme);
@@ -347,10 +349,13 @@ function updateWeatherBackground(condition) {
 function updateLastUpdatedChip() {
   const chip = $('last-updated-chip');
   const text = $('last-updated-text');
+  const sideSync = $('sidebar-sync-time');
+  const rel = state.iotData?.lastUpdate ? formatRelativeTime(state.iotData.lastUpdate) : 'Just now';
+  if (sideSync) sideSync.textContent = rel;
   if (!chip || !text) return;
   chip.style.display = '';
   if (state.iotData?.lastUpdate) {
-    text.textContent = formatRelativeTime(state.iotData.lastUpdate);
+    text.textContent = rel;
   }
 }
 
@@ -374,7 +379,13 @@ function navigateTo(page) {
   // Page-specific renders
   if (page === 'dashboard') {
     updateSunMoonWidget(state.iotData);
-    if (state.aiPrediction) renderMainTempChart(state.aiPrediction);
+    if (state.iotData) renderBentoLiveConditions(state.iotData);
+    if (state.aiPrediction) {
+      renderMainTempChart(state.aiPrediction);
+      renderBentoHourly(state.aiPrediction);
+      renderBentoDaily(state.aiPrediction);
+    }
+    renderRecentSearches();
   }
   if (page === 'sensors') renderSensorsPage();
   if (page === 'forecast') renderForecastPage();
@@ -416,6 +427,194 @@ function renderLocation(loc) {
   const active = loc || getActiveCoordinates();
   setText('location-city', active.city || 'Barrackpore');
   setText('location-detail', [active.state, active.country].filter(Boolean).join(', '));
+  const dateEl = $('topbar-date');
+  if (dateEl) {
+    dateEl.textContent = new Date().toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+    });
+  }
+}
+
+// ── Matte Bento Weather Icons & Dashboard Helpers ──────────
+function getBentoWeatherSvg(condition, isNight = false, small = false) {
+  const cls = small ? 'bento-wx-icon bento-wx-icon-sm' : 'bento-wx-icon';
+  const cond = String(condition || '').toLowerCase();
+
+  if (cond.includes('thunder') || cond.includes('storm')) {
+    return `<svg class="${cls}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M9 20h13a4.5 4.5 0 0 0 .8-8.9A6 6 0 0 0 11 9.5a5 5 0 0 0-2 10.5Z" fill="#7C8088"/>
+      <path d="M16 18l-2.5 5h3L14.5 28l4.5-6h-3l2-4Z" fill="#FBBF24"/>
+    </svg>`;
+  }
+  if (cond.includes('rain') || cond.includes('drizzle') || cond.includes('shower')) {
+    return `<svg class="${cls}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M8.5 19.5h13.5a4.5 4.5 0 0 0 .7-8.9A6 6 0 0 0 11 9a5 5 0 0 0-2.5 10.5Z" fill="#9CA3AF"/>
+      <line x1="12" y1="22" x2="10.5" y2="26.5" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"/>
+      <line x1="16.5" y1="22" x2="15" y2="26.5" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"/>
+      <line x1="21" y1="22" x2="19.5" y2="26.5" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (isNight && (cond === 'sunny' || cond === 'clear' || cond === 'partly_cloudy')) {
+    return `<svg class="${cls}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M21.5 19.5A8 8 0 0 1 12.5 10.5a8 8 0 1 0 9 9Z" fill="#E5E7EB"/>
+    </svg>`;
+  }
+  if (cond === 'sunny' || cond === 'clear') {
+    return `<svg class="${cls}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <circle cx="16" cy="16" r="5.5" fill="#F59E0B"/>
+      <path d="M16 5v3M16 24v3M5 16h3M24 16h3M8.2 8.2l2.1 2.1M21.7 21.7l2.1 2.1M23.8 8.2l-2.1 2.1M10.3 21.7l-2.1 2.1" stroke="#F59E0B" stroke-width="2" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (cond === 'partly_cloudy') {
+    return `<svg class="${cls}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <circle cx="20.5" cy="12" r="4.5" fill="#F59E0B"/>
+      <path d="M9 23h13a4.2 4.2 0 0 0 .6-8.3 5.5 5.5 0 0 0-10.7-1.2A4.6 4.6 0 0 0 9 23Z" fill="#D1D5DB"/>
+    </svg>`;
+  }
+  return `<svg class="${cls}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <path d="M8.5 22.5h14a4.5 4.5 0 0 0 .7-8.9A6 6 0 0 0 11.5 12a5 5 0 0 0-3 10.5Z" fill="#9CA3AF"/>
+  </svg>`;
+}
+
+function formatHourShort12(hour24) {
+  const h = ((Number(hour24) % 24) + 24) % 24;
+  if (h === 0) return '12 AM';
+  if (h === 12) return '12 PM';
+  return h > 12 ? `${h - 12} PM` : `${h} AM`;
+}
+
+function getShortDayName(dayLabel, idx) {
+  if (idx === 0) {
+    return new Date().toLocaleDateString('en-US', { weekday: 'short' });
+  }
+  const map = { Today: null, Tomorrow: null };
+  if (dayLabel && !Object.prototype.hasOwnProperty.call(map, dayLabel)) {
+    return String(dayLabel).slice(0, 3);
+  }
+  const d = new Date();
+  d.setDate(d.getDate() + idx);
+  return d.toLocaleDateString('en-US', { weekday: 'short' });
+}
+
+function renderBentoHourly(aiData) {
+  const row = $('bento-hourly-row');
+  if (!row) return;
+  const hourly = (aiData?.hourly && aiData.hourly.length > 0)
+    ? aiData.hourly
+    : (window.MockData ? MockData.getAIPrediction().hourly : []);
+  const slots = hourly.slice(0, 8);
+
+  row.innerHTML = slots.map((h, i) => {
+    const label = (i === 0 || h.isNow) ? 'Now' : formatHourShort12(h.hour != null ? h.hour : parseInt(h.time, 10));
+    const hrNum = h.hour != null ? h.hour : parseInt(h.time, 10);
+    const isNight = hrNum >= 19 || hrNum < 6;
+    const rainPct = h.rainProbability != null ? Math.round(h.rainProbability) : 0;
+    const showRain = rainPct >= 25 || (h.condition || '').includes('rain') || (h.condition || '').includes('storm');
+    return `
+      <div class="bento-hour-slot ${i === 0 ? 'now' : ''}" role="listitem">
+        <span class="bhs-time">${label}</span>
+        <div class="bhs-icon-wrap">
+          ${getBentoWeatherSvg(h.condition, isNight, true)}
+          ${showRain ? `<span class="bhs-rain">${rainPct}%</span>` : ''}
+        </div>
+        <span class="bhs-temp">${Math.round(h.temperature)}°</span>
+      </div>`;
+  }).join('');
+}
+
+function renderBentoDaily(aiData) {
+  const row = $('bento-daily-row');
+  if (!row) return;
+  const daily = (aiData?.daily && aiData.daily.length > 0)
+    ? aiData.daily
+    : (window.MockData ? MockData.getAIPrediction().daily : []);
+  const days = daily.slice(0, 7);
+  if (state.selectedBentoDay >= days.length) state.selectedBentoDay = 0;
+
+  row.innerHTML = days.map((d, i) => {
+    const shortName = getShortDayName(d.day, i);
+    const rainPct = d.rainProbability != null ? Math.round(d.rainProbability) : 0;
+    const showRain = rainPct >= 30 || (d.condition || '').includes('rain') || (d.condition || '').includes('storm');
+    return `
+      <div class="bento-day-tile ${i === state.selectedBentoDay ? 'active' : ''}" data-day-idx="${i}" role="listitem" tabindex="0">
+        <span class="bdt-day">${shortName}</span>
+        <div class="bdt-icon-wrap">
+          ${getBentoWeatherSvg(d.condition, false, false)}
+          ${showRain ? `<span class="bdt-rain">${rainPct}%</span>` : ''}
+        </div>
+        <div class="bdt-temps">
+          <span class="bdt-high">${Math.round(d.high)}°</span>
+          <span class="bdt-low">${Math.round(d.low)}°</span>
+        </div>
+      </div>`;
+  }).join('');
+
+  row.querySelectorAll('.bento-day-tile').forEach(tile => {
+    const selectDay = () => {
+      const idx = Number(tile.dataset.dayIdx || 0);
+      state.selectedBentoDay = idx;
+      row.querySelectorAll('.bento-day-tile').forEach(t => t.classList.toggle('active', Number(t.dataset.dayIdx) === idx));
+      const picked = days[idx];
+      const blurb = $('hero-ai-blurb');
+      if (blurb && picked) {
+        blurb.textContent = `${getShortDayName(picked.day, idx)}: ${getWeatherLabel(picked.condition)} — High ${Math.round(picked.high)}° / Low ${Math.round(picked.low)}°, ${picked.rainProbability ?? 0}% rain chance. Tap for full 7-day breakdown.`;
+      }
+    };
+    tile.addEventListener('click', selectDay);
+    tile.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') selectDay(); });
+  });
+}
+
+function renderBentoLiveConditions(data) {
+  const c = data?.current || {};
+  const hist = Array.isArray(data?.history) ? data.history : [];
+
+  // Trend pill (% delta from history)
+  const temps = hist.map(h => h.temperature).filter(v => v != null && Number.isFinite(Number(v)));
+  let deltaPct = 0;
+  if (temps.length >= 2 && Math.abs(temps[0]) > 0.1) {
+    deltaPct = ((temps[temps.length - 1] - temps[0]) / Math.abs(temps[0])) * 100;
+  }
+  const arrow = deltaPct >= 0 ? '↑' : '↓';
+  setText('lc-trend-pill', `${arrow} ${Math.abs(deltaPct).toFixed(1)}%`);
+
+  // Severity badge from live AQI + rain/heat risk
+  const badge = $('lc-status-badge');
+  if (badge) {
+    const aqi = Number(c.aqi || 0);
+    let label = 'Normal';
+    let cls = 'good';
+    if (aqi > 150 || (c.rain && Number(c.humidity || 0) > 90) || Number(c.temperature || 0) >= 39) {
+      label = 'Dangerous';
+      cls = 'dangerous';
+    } else if (aqi > 100 || c.rain || Number(c.temperature || 0) >= 35) {
+      label = 'Moderate';
+      cls = 'moderate';
+    }
+    badge.textContent = label;
+    badge.className = `lc-status-pill ${cls}`;
+  }
+
+  // Smooth multi-color curve chart
+  const curveWrap = $('lc-curve-chart');
+  if (curveWrap && window.Charts && typeof Charts.bentoConditionCurve === 'function') {
+    const curveVals = temps.length >= 3
+      ? temps.slice(-10)
+      : (state.aiPrediction?.hourly?.slice(0, 8).map(h => h.temperature) || [23, 24.5, 26, 25.1, 24.4, 25.8, 27.2]);
+    const curveLabels = hist.slice(-10).map(h => formatTime(h.timestamp));
+    const cw = Math.max(240, (curveWrap.clientWidth || 320));
+    curveWrap.innerHTML = Charts.bentoConditionCurve(curveVals, curveLabels, { w: cw, h: 92 });
+  }
+}
+
+function renderWindMapCard(data) {
+  const c = data?.current || {};
+  const spdEl = $('wind-map-speed');
+  const dirEl = $('wind-map-dir');
+  if (spdEl) spdEl.textContent = c.windSpeed != null ? `${Math.round(c.windSpeed)} km/h` : 'Calm (0 km/h)';
+  if (dirEl) dirEl.textContent = c.windDirection || 'Northwest';
 }
 
 // ── Current weather card ───────────────────────────────────
@@ -429,10 +628,30 @@ function renderCurrentWeather(data) {
   setText('cw-icon', getWeatherIcon(c.condition));
   setText('cw-temp', Math.round(c.temperature));
   setText('cw-feels', `${Math.round(c.feelsLike)}°C`);
-  setText('cw-humidity', `${c.humidity}%`);
-  setText('cw-wind', `${c.windSpeed} km/h ${c.windDirection}`);
-  setText('cw-vis', `${c.visibility} km`);
-  setText('cw-pressure', `${c.pressure} hPa`);
+  setText('cw-humidity', `${c.humidity != null ? Math.round(c.humidity) : '--'}%`);
+  setText('cw-wind', c.windSpeed != null ? `${Math.round(c.windSpeed)} km/h` : 'Calm');
+  setText('cw-vis', `${c.visibility ?? '--'} km`);
+  setText('cw-pressure', c.pressure != null ? `${(Number(c.pressure) / 10).toFixed(1)} kPa` : '--');
+
+  const subEl = $('cw-subcondition');
+  if (subEl) {
+    const extra = c.rain ? 'rain showers detected' : (c.sunlight === 'Bright' ? 'bright daylight' : 'partly cloudy');
+    subEl.textContent = `with ${extra} · Feels like ${Math.round(c.feelsLike ?? c.temperature)}°`;
+  }
+
+  const todayForecast = state.aiPrediction?.daily?.[0];
+  const histTemps = (data.history || []).map(h => h.temperature).filter(v => v != null);
+  const hiVal = c.highTemp ?? todayForecast?.high ?? (histTemps.length ? Math.max(...histTemps) : Math.round(c.temperature + 3));
+  const loVal = c.lowTemp ?? todayForecast?.low ?? (histTemps.length ? Math.min(...histTemps) : Math.round(c.temperature - 4));
+  setText('cw-high', `${Math.round(hiVal)}°`);
+  setText('cw-low', `${Math.round(loVal)}°`);
+
+  renderWindMapCard(data);
+  renderBentoLiveConditions(data);
+  const heroBlurb = $('hero-ai-blurb');
+  if (heroBlurb && state.aiPrediction?.summary) {
+    heroBlurb.textContent = state.aiPrediction.summary;
+  }
 
   // NEW: Conditions summary grid (5 extra parameters)
   const sumEl = $('conditions-summary');
@@ -1880,6 +2099,7 @@ async function loadExternalWeather(loc) {
   try {
     const data = await API.getExternalWeather(loc);
     state.externalWeather = data;
+    recordRecentSearch(loc, data);
     renderExternalWeatherCard(data, resultDiv);
 
     // Show comparison after external weather loads
@@ -1980,6 +2200,94 @@ function renderTopbarSearchDropdown(results) {
 
   dd.classList.add('visible');
   refreshIcons();
+}
+
+// ── Saved & Recently Searched locations ──────────────────
+function loadRecentSearches() {
+  try {
+    const raw = localStorage.getItem('wiq-recent-searches');
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      state.recentSearches = parsed.slice(0, 4);
+      return;
+    }
+  } catch {}
+  state.recentSearches = (state.savedLocations && state.savedLocations.length > 0)
+    ? state.savedLocations.slice(0, 2).map(s => ({ ...s }))
+    : [
+        { city: 'Kolkata', state: 'West Bengal', country: 'India', lat: 22.5726, lng: 88.3639, temp: 29, condition: 'partly_cloudy' },
+        { city: 'Darjeeling', state: 'West Bengal', country: 'India', lat: 27.0360, lng: 88.2627, temp: 16, condition: 'cloudy' },
+      ];
+}
+
+function recordRecentSearch(loc, extData) {
+  if (!loc || !loc.city) return;
+  const entry = {
+    city: loc.city,
+    state: loc.state || '',
+    country: loc.country || '',
+    lat: loc.lat,
+    lng: loc.lng,
+    temp: extData?.current?.temperature != null ? Math.round(extData.current.temperature) : null,
+    condition: extData?.current?.condition || 'partly_cloudy',
+  };
+  state.recentSearches = [
+    entry,
+    ...(state.recentSearches || []).filter(item => item.city !== loc.city),
+  ].slice(0, 4);
+  try { localStorage.setItem('wiq-recent-searches', JSON.stringify(state.recentSearches)); } catch {}
+  renderRecentSearches();
+}
+
+async function refreshRecentSearchesLive() {
+  const list = (state.recentSearches || []).slice(0, 2);
+  if (!list.length || typeof API?.getExternalWeather !== 'function') return;
+  await Promise.allSettled(list.map(async item => {
+    if (item.lat == null || item.lng == null) return;
+    const ext = await API.getExternalWeather(item);
+    if (ext?.current) {
+      item.temp = Math.round(ext.current.temperature);
+      item.condition = ext.current.condition;
+    }
+  }));
+  try { localStorage.setItem('wiq-recent-searches', JSON.stringify(state.recentSearches)); } catch {}
+  renderRecentSearches();
+}
+
+function renderRecentSearches() {
+  const wrap = $('recent-search-list');
+  if (!wrap) return;
+  const items = (state.recentSearches && state.recentSearches.length > 0)
+    ? state.recentSearches.slice(0, 2)
+    : (state.savedLocations || []).slice(0, 2);
+
+  if (!items.length) {
+    wrap.innerHTML = '<div style="font-size:0.8125rem;color:var(--text-3);padding:12px 0">Search a city to track it here.</div>';
+    return;
+  }
+
+  wrap.innerHTML = items.map((loc, idx) => `
+    <div class="recent-city-card" data-recent-idx="${idx}" role="button" tabindex="0">
+      <div class="rcc-left">
+        ${getBentoWeatherSvg(loc.condition || 'partly_cloudy', false, false)}
+        <div style="min-width:0">
+          <div class="rcc-city">${escapeAssistantHtml(loc.city)}${loc.country ? ', ' + escapeAssistantHtml(loc.country) : ''}</div>
+          <div class="rcc-cond">${getWeatherLabel(loc.condition || 'partly_cloudy')}</div>
+        </div>
+      </div>
+      <div class="rcc-temp">${loc.temp != null ? Math.round(loc.temp) + '°' : '--°'}</div>
+    </div>`).join('');
+
+  wrap.querySelectorAll('.recent-city-card').forEach(card => {
+    const loc = items[Number(card.dataset.recentIdx)];
+    const openLoc = () => {
+      if (!loc) return;
+      navigateTo('search');
+      setTimeout(() => loadExternalWeather(loc), 80);
+    };
+    card.addEventListener('click', openLoc);
+    card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') openLoc(); });
+  });
 }
 
 // ── Saved locations ────────────────────────────────────────
@@ -2952,14 +3260,74 @@ function setupEventListeners() {
     });
   }
 
-  // Location refresh
-  const refreshBtn = $('location-refresh');
-  if (refreshBtn) refreshBtn.addEventListener('click', async () => {
-    refreshBtn.style.animation = 'spin 1s linear infinite';
+  // Location refresh (header & sidebar sync footer)
+  const triggerRefresh = async (btn) => {
+    if (btn) btn.style.animation = 'spin 1s linear infinite';
     if (state.autoLocation) await requestBrowserLocation();
-    await loadIoTData();
-    refreshBtn.style.animation = '';
+    await Promise.allSettled([loadIoTData(), loadAIPrediction()]);
+    if (btn) btn.style.animation = '';
+  };
+  const refreshBtn = $('location-refresh');
+  if (refreshBtn) refreshBtn.addEventListener('click', () => triggerRefresh(refreshBtn));
+
+  const sideSyncBtn = $('sidebar-sync-btn');
+  if (sideSyncBtn) {
+    sideSyncBtn.addEventListener('click', () => triggerRefresh(sideSyncBtn.querySelector('svg')));
+  }
+
+  // Topbar search trigger focuses search input cleanly
+  const topbarSearchTrigger = $('topbar-search-trigger');
+  if (topbarSearchTrigger) {
+    topbarSearchTrigger.addEventListener('click', () => {
+      const inp = $('topbar-search-input');
+      if (inp) inp.focus();
+      else navigateTo('search');
+    });
+  }
+
+  // Topbar Download App button (triggers PWA prompt or shows install banner)
+  const downloadAppBtn = $('topbar-download-btn');
+  if (downloadAppBtn) {
+    downloadAppBtn.addEventListener('click', async () => {
+      if (window.PWAManager) {
+        const installed = await PWAManager.promptInstall();
+        if (installed) return;
+      }
+      const bar = $('pwa-install-bar');
+      if (bar) bar.classList.remove('hidden');
+    });
+  }
+
+  // Live Conditions / Sun & Moon compact right-card tabs
+  document.querySelectorAll('[data-lc-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetTab = btn.dataset.lcTab;
+      document.querySelectorAll('[data-lc-tab]').forEach(b => {
+        const active = b.dataset.lcTab === targetTab;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      document.querySelectorAll('.bento-lc-panel').forEach(panel => {
+        panel.classList.toggle('active', panel.id === `lc-panel-${targetTab}`);
+      });
+      if (targetTab === 'celestial') {
+        updateSunMoonWidget(state.iotData);
+      } else if (state.iotData) {
+        renderBentoLiveConditions(state.iotData);
+      }
+    });
   });
+
+  // Wind map card keyboard support
+  const windMapCard = $('wind-map-card');
+  if (windMapCard) {
+    windMapCard.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        navigateTo('map');
+      }
+    });
+  }
 
   // Modal close
   const modalClose = $('modal-close');
@@ -3100,6 +3468,14 @@ async function loadAIPrediction() {
     const data = await API.getAIPrediction();
     state.aiPrediction = data;
     renderMainTempChart(data);
+    renderBentoHourly(data);
+    renderBentoDaily(data);
+    const blurb = $('hero-ai-blurb');
+    if (blurb && data.summary) blurb.textContent = data.summary;
+    if (data.daily?.[0]) {
+      setText('cw-high', `${Math.round(data.daily[0].high)}°`);
+      setText('cw-low', `${Math.round(data.daily[0].low)}°`);
+    }
     if (data.tomorrow) {
       updateTomorrowCard(data.tomorrow);
     } else if (data.daily && data.daily.length > 1) {
@@ -3108,6 +3484,8 @@ async function loadAIPrediction() {
     if (state.currentPage === 'forecast') renderForecastPage();
     return data;
   } catch {
+    renderBentoHourly(null);
+    renderBentoDaily(null);
     renderAIError();
   }
 }
@@ -3123,8 +3501,14 @@ async function init() {
   // Preload weather card assets for seamless transitions
   preloadCardImages();
 
-  // Load saved locations
+  // Load saved & recent locations & paint initial matte hero frame immediately
   loadSavedLocations();
+  loadRecentSearches();
+  renderRecentSearches();
+  renderLocation(getActiveCoordinates());
+  updateWeatherCardAnimation('cloudy');
+  renderBentoHourly(null);
+  renderBentoDaily(null);
 
   // Setup PWA
   setupPWA();
@@ -3142,9 +3526,9 @@ async function init() {
   setupEventListeners();
 
   // Fetch data in parallel (and optional browser GPS override)
-  const tasks = [loadIoTData(), loadAIPrediction()];
+  const tasks = [loadIoTData(), loadAIPrediction(), refreshRecentSearchesLive()];
   if (state.autoLocation) tasks.push(requestBrowserLocation());
-  await Promise.all(tasks);
+  await Promise.allSettled(tasks);
 
   state.isLoading = false;
 
@@ -3326,19 +3710,16 @@ const cardImageCache = new Map();
 
 function preloadCardImages() {
   const images = [
+    'images/hero/hero-stormy.jpg',
+    'images/hero/hero-clear.jpg',
+    'images/hero/hero-night.jpg',
     'images/Tommorow prediction/cloudy.png',
     'images/Tommorow prediction/sunnny.png',
     'images/Tommorow prediction/Rainy.png',
     'images/Tommorow prediction/Foggy.png',
     'images/Tommorow prediction/Stromy.png',
     'images/Tommorow prediction/Snnoye.png',
-    'images/Tommorow prediction/Windy.png',
-    'images/Aqi Condition/Under 50 aqi.png',
-    'images/Aqi Condition/between 50-100 aqi.png',
-    'images/Aqi Condition/Between 100-150 aqi.png',
-    'images/Aqi Condition/Between 150-200 aqi.png',
-    'images/Aqi Condition/Between 200-300 Aqi.png',
-    'images/Aqi Condition/300+Aqi.png'
+    'images/Tommorow prediction/Windy.png'
   ];
   images.forEach(src => {
     const img = new Image();
@@ -3349,7 +3730,7 @@ function preloadCardImages() {
 
 function loadCardBackgroundImage(card, imageUrl) {
   if (!card) return;
-  const overlay = 'linear-gradient(180deg, rgba(15, 23, 42, 0.40) 0%, rgba(15, 23, 42, 0.75) 100%), ';
+  const overlay = 'linear-gradient(95deg, rgba(16, 17, 20, 0.90) 0%, rgba(16, 17, 20, 0.56) 48%, rgba(16, 17, 20, 0.30) 100%), ';
   const cached = cardImageCache.get(imageUrl);
   if (cached && cached.complete && cached.naturalWidth > 0) {
     card.style.backgroundImage = `${overlay}url('${imageUrl}')`;
@@ -3359,17 +3740,12 @@ function loadCardBackgroundImage(card, imageUrl) {
     return;
   }
 
-  card.classList.add('skeleton');
+  card.style.backgroundImage = `${overlay}url('${imageUrl}')`;
+  card.style.backgroundSize = 'cover';
+  card.style.backgroundPosition = 'center';
   const img = new Image();
   img.onload = () => {
     cardImageCache.set(imageUrl, img);
-    card.style.backgroundImage = `${overlay}url('${imageUrl}')`;
-    card.style.backgroundSize = 'cover';
-    card.style.backgroundPosition = 'center';
-    card.classList.remove('skeleton');
-  };
-  img.onerror = () => {
-    card.classList.remove('skeleton');
   };
   img.src = imageUrl;
 }
@@ -3379,16 +3755,19 @@ function updateWeatherCardAnimation(condition) {
   if (card) {
     card.classList.remove('bg-sunset', 'bg-sky', 'bg-rain', 'bg-clear', 'bg-clouds', 'bg-fog');
     const cond = (condition || '').toLowerCase();
-    
-    let img = 'cloudy.png';
-    if (cond.includes('sun') || cond.includes('clear') || cond === 'partly_cloudy') img = 'sunnny.png';
-    else if (cond.includes('rain') || cond.includes('drizzle') || cond.includes('thunder') || cond.includes('shower')) img = 'Rainy.png';
-    else if (cond.includes('fog') || cond.includes('mist')) img = 'Foggy.png';
-    else if (cond.includes('storm')) img = 'Stromy.png';
-    else if (cond.includes('snow')) img = 'Snnoye.png';
-    else if (cond.includes('wind')) img = 'Windy.png';
+    const coords = getActiveCoordinates();
+    const isNight = calculateSolarPosition(new Date(), coords.lat, coords.lng).elevation < -0.833;
 
-    loadCardBackgroundImage(card, `images/Tommorow prediction/${img}`);
+    let heroSrc = 'images/hero/hero-stormy.jpg';
+    if (cond.includes('rain') || cond.includes('storm') || cond.includes('drizzle') || cond.includes('thunder') || cond.includes('cloudy') || cond.includes('overcast')) {
+      heroSrc = 'images/hero/hero-stormy.jpg';
+    } else if (isNight) {
+      heroSrc = 'images/hero/hero-night.jpg';
+    } else if (cond.includes('sun') || cond.includes('clear') || cond === 'partly_cloudy') {
+      heroSrc = 'images/hero/hero-clear.jpg';
+    }
+
+    loadCardBackgroundImage(card, heroSrc);
   }
 }
 
